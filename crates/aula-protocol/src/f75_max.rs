@@ -169,7 +169,7 @@ pub struct ApplyResult {
     pub apply_acknowledged: bool,
     /// Whether flash persistence was requested and its save report was sent.
     /// This does not mean the save was read back or independently verified.
-    pub saved_to_flash: bool,
+    pub save_report_sent: bool,
 }
 
 /// USB-C connection to the wired F75 Max RGB collection.
@@ -284,19 +284,19 @@ impl F75MaxUsb {
         if !mode_ack {
             return Ok(ApplyResult {
                 apply_acknowledged: false,
-                saved_to_flash: false,
+                save_report_sent: false,
             });
         }
         let colours_ack = self.set_key_colours(colours, false)?;
-        let saved_to_flash = persist_to_flash && colours_ack;
-        if saved_to_flash {
+        let save_report_sent = persist_to_flash && colours_ack;
+        if save_report_sent {
             // Persist the mode and colour table together only after both
             // independent apply operations were acknowledged.
             self.send_only(&save_report())?;
         }
         Ok(ApplyResult {
             apply_acknowledged: mode_ack && colours_ack,
-            saved_to_flash,
+            save_report_sent,
         })
     }
 
@@ -713,7 +713,7 @@ impl RgbDevice for F75Max {
         let result = self
             .io
             .set_per_key_colours(&self.key_frame_colours(frame), true)?;
-        if !result.apply_acknowledged || !result.saved_to_flash {
+        if !result.apply_acknowledged || !result.save_report_sent {
             return Err(Error::F75MaxProtocol(
                 "static colours were not confirmed and saved; the keyboard returned an unconfirmed apply response".into(),
             ));
