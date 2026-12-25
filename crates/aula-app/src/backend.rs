@@ -113,6 +113,11 @@ impl DiscoveryCache {
 fn unsupported_warnings(collections: &[aula_protocol::transport::CollectionInfo]) -> Vec<String> {
     let mut warnings = Vec::new();
     for collection in collections {
+        // F75 Max has its own native driver; its ID is marked incompatible
+        // only with the legacy F75/receiver transports.
+        if collection.id == aula_protocol::compatibility::F75_MAX_WIRED {
+            continue;
+        }
         if let Some(reason) = aula_protocol::compatibility::unsupported_reason(collection.id) {
             if !warnings.iter().any(|w| w == reason) {
                 warnings.push(reason.to_string());
