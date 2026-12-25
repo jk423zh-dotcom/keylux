@@ -484,7 +484,13 @@ fn run(
                         }
                         None => Err("No device connected".into()),
                     };
-                    shared.lock().unwrap().last_nvram_result = Some(result);
+                    {
+                        let mut state = shared.lock().unwrap();
+                        if let Some(kb) = device.as_ref() {
+                            state.max_fps_ceiling = kb.fps_ceiling();
+                        }
+                        state.last_nvram_result = Some(result);
+                    }
                     repaint();
                 }
                 Err(TryRecvError::Empty) => break,
