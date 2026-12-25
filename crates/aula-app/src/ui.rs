@@ -288,7 +288,7 @@ impl App {
                 ui.add_space(4.0);
                 theme::muted(
                     ui,
-                    "The keyboard does not provide lighting readback. Keylux cannot restore your previous custom lighting if you change your mind.",
+                    "The keyboard does not provide lighting readback or acknowledge the flash-save command. Keylux can confirm the apply steps and that it sent the save command, but it cannot verify stored data or restore your previous custom lighting.",
                 );
                 ui.add_space(4.0);
                 theme::muted(
