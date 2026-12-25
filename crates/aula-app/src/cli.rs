@@ -29,7 +29,18 @@ pub fn run() -> anyhow::Result<()> {
     }
     if matches!(name, "help" | "--help" | "-h") {
         println!("keylux diagnose [--device VID:PID] [--output FILE]\n  Enumerate HID metadata only; no device handles or protocol commands.\n");
-        println!("keylux devices [--openrgb IP:PORT | --native] [--enable-f75-max]\nkeylux keyboards\nkeylux list\nkeylux <effect> [seconds] [--device SELECTOR | --keyboard NAME] [--openrgb IP:PORT | --native] [--enable-f75-max] [--fps N] [--param value ...]\n\nUse devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n--keyboard matches one exact device name and rejects duplicates.\n--native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\n--enable-f75-max opts in to the wired F75 Max driver, which can change and save lighting settings.\nWith no selector, the saved GUI selection is used, then automatic selection (AULA preferred).");
+        println!(
+            "keylux devices [--openrgb IP:PORT | --native] [--enable-f75-max]\n\
+             keylux keyboards\n\
+             keylux list\n\
+             keylux <effect> [seconds] [--device SELECTOR | --keyboard NAME] [--openrgb IP:PORT | --native] [--enable-f75-max] [--fps N] [--param value ...]\n\
+             \n\
+             Use devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n\
+             --keyboard matches one exact device name and rejects duplicates.\n\
+             --native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\n\
+             --enable-f75-max opts in to the wired F75 Max driver. Live frames do not save to flash; explicit static saves are persistent. The keyboard has no lighting readback.\n\
+             With no selector, the saved GUI selection is used, then automatic selection (AULA preferred)."
+        );
         return Ok(());
     }
     if name == "keyboards" {
