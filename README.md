@@ -6,16 +6,17 @@ per-key lighting and animations are not supported yet. See
 `keylux diagnose --device 1a2c:9407 --output f75-wired-diagnostics.txt`.
 
 Open-source per-key RGB control for mechanical keyboards, written in Rust.
-Native **AULA F75** support plus an **OpenRGB SDK backend** for Corsair, Razer,
-ASUS, Logitech, HyperX, SteelSeries, and other compatible keyboards.
+Native **AULA F75** support, an **experimental wired AULA F75 Max backend** (explicit opt-in; not yet hardware-tested), and an **OpenRGB SDK backend** for Corsair, Razer, ASUS, Logitech, HyperX, SteelSeries, and other compatible keyboards.
 
-Per-key colour, animations, and scriptable effects. The F75 connects directly
-over USB or its receiver. Other brands use a separately running OpenRGB SDK
+Per-key colour, animations, and scriptable effects. The original F75 connects
+over USB or its receiver. The F75 Max currently targets USB-C only; its 2.4 GHz
+receiver is not supported. Other brands use a separately running OpenRGB SDK
 server. No firmware modification is required for the listed targets.
 
-> **Status:** the native F75 protocol is verified on hardware. The new OpenRGB
-> backend has automated protocol and CLI integration tests; the additional
-> models still need physical validation with keylux. See the
+> **Status:** the original native F75 protocol is verified on hardware. F75 Max
+> support is an early, uncompiled/unverified port and is disabled by default.
+> The OpenRGB backend has automated protocol and CLI integration tests; the
+> additional models still need physical validation with keylux. See the
 > [keyboard compatibility guide](docs/KEYBOARDS.md) for 15 mechanical targets,
 > two additional optical/Hall-effect targets, setup, and connection limits.
 
