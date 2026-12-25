@@ -253,6 +253,15 @@ impl Drop for Engine {
     }
 }
 
+fn write_target_matches(
+    current_id: &str,
+    current_path: &str,
+    expected_id: &str,
+    expected_path: &str,
+) -> bool {
+    current_id == expected_id && current_path == expected_path
+}
+
 fn run(
     shared: Arc<Mutex<Shared>>,
     rx: Receiver<Cmd>,
@@ -449,13 +458,16 @@ fn run(
                     frame,
                 }) => {
                     let result = match device.as_mut() {
-                        Some(kb) if kb.id() != target => Err(
-                            "The selected keyboard changed; try again on the intended keyboard"
-                                .into(),
-                        ),
-                        Some(kb) if kb.hid_path() != expected_path => {
+                        Some(kb)
+                            if !write_target_matches(
+                                &kb.id(),
+                                kb.hid_path(),
+                                &target,
+                                &expected_path,
+                            ) =>
+                        {
                             Err(
-                                "The keyboard connection changed; the pending frame was not sent"
+                                "The selected keyboard connection changed; the pending frame was not sent"
                                     .into(),
                             )
                         }
@@ -929,6 +941,30 @@ fn merge_params(reg: &Registry, idx: usize, old: Params) -> Params {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn persistent_frame_write_requires_same_device_id_and_hid_path() {
+        assert!(write_target_matches(
+            "0c45:800a",
+            r"\\?\hid#vid_0c45&pid_800a&mi_03#instance-a",
+            "0c45:800a",
+            r"\\?\hid#vid_0c45&pid_800a&mi_03#instance-a",
+        ));
+        assert!(!write_target_matches(
+            "258a:010c",
+            r"\\?\hid#vid_258a&pid_010c#instance-a",
+            "0c45:800a",
+            r"\\?\hid#vid_258a&pid_010c#instance-a",
+        ));
+        assert!(!write_target_matches(
+            "0c45:800a",
+            r"\\?\hid#vid_0c45&pid_800a&mi_03#instance-b",
+            "0c45:800a",
+            r"\\?\hid#vid_0c45&pid_800a&mi_03#instance-a",
+        ));
+    }
+}
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
 
