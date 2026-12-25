@@ -207,8 +207,8 @@ impl F75MaxUsb {
         &self.io.path
     }
 
-    /// Select volatile user-defined/per-key mode. The optional save is a
-    /// separate report and is never sent unless explicitly requested.
+    /// Select user-defined/per-key mode. The optional flash-save report is
+    /// separate and is sent only when `persist_to_flash` is true.
     pub fn set_user_defined_mode(&self, brightness: u8, persist_to_flash: bool) -> Result<bool> {
         self.send_checked(&begin_report(), ReplyKind::Ack, false, "begin lighting update")?;
         self.send_checked(&select_lighting_report(), ReplyKind::Ack, false, "select lighting block")?;
@@ -630,8 +630,8 @@ impl RgbDevice for F75Max {
             return Ok(false);
         }
         // F75 Max does not expose a readback command for its lighting mode.
-        // Select user-defined mode once for this connection, without saving it. The
-        // streaming path must not make a persistent lighting-setting change.
+        // Select user-defined mode once for this connection, without saving
+        // it. The streaming path must not make a persistent lighting change.
         self.io.set_user_defined_mode(5, false)?;
         self.mode_set = true;
         self.mode_persisted = false;
