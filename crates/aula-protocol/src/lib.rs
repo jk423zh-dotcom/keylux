@@ -1,14 +1,16 @@
 //! Native AULA RGB HID protocols and a cross-brand OpenRGB SDK client.
 //!
-//! Currently implements the **AULA F75** (`258a:010c`, Sinowealth 8051). The
-//! protocol was reverse-engineered from USBPcap captures of the vendor driver;
-//! see `docs/PROTOCOL.md` for the full write-up.
+//! Implements the **AULA F75** (`258a:010c`, Sinowealth 8051) and the wired
+//! **AULA F75 Max** (`0c45:800a`, SONiX). These are separate protocol families;
+//! F75 Max discovery is disabled by default and requires
+//! [`ScanOptions::enable_f75_max`] opt-in.
 //! Other keyboards can be controlled through [`openrgb::OpenRgbKeyboard`]
 //! and a separately running OpenRGB SDK server; see `docs/KEYBOARDS.md`.
 //!
 //! A 2.4 GHz receiver is a **separate USB device** with the receiver chipset's
 //! own VID/PID, so it cannot be found by looking for the keyboard's id. It is
 //! found by scanning instead — see [`f75::F75::discover`] and [`ScanOptions`].
+//! The F75 Max's 2.4 GHz receiver is not yet supported by this crate.
 //!
 //! # Quick start
 //!
@@ -23,6 +25,10 @@
 //! ```
 //!
 //! # Native AULA protocol rules
+//!
+//! The F75 and F75 Max use unrelated wire protocols. The rules below describe
+//! the legacy F75; F75 Max packet rules and current implementation status are
+//! documented in `docs/F75_MAX_PORTING_NOTES.md`.
 //!
 //! These were expensive to discover and are easy to regress:
 //!
