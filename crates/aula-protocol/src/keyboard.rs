@@ -20,11 +20,11 @@ pub enum Keyboard {
 }
 
 impl Keyboard {
-    /// Every keyboard reachable right now, on either link.
+    /// Every supported native keyboard reachable right now.
     ///
-    /// Wired candidates are found by probing and confirming a config read;
-    /// receivers cannot be probed at all and are matched by id, so the two
-    /// searches are genuinely different and are simply concatenated.
+    /// F75 candidates are read-only protocol-probed, receivers are matched by
+    /// their separate USB identity, and F75 Max is matched by its exact
+    /// descriptor usage page. F75 Max discovery is disabled by default.
     pub fn discover(opts: &ScanOptions) -> Result<Vec<DeviceCandidate>> {
         let mut found = F75::discover(opts)?;
         found.extend(dongle::discover(&opts.allow)?);
@@ -64,7 +64,8 @@ impl Keyboard {
             _ => Err(Error::NotFound {
                 searched: crate::f75::protocol::KNOWN.len()
                     + dongle::KNOWN.len()
-                    + opts.allow.len(),
+                    + opts.allow.len()
+                    + usize::from(opts.enable_f75_max),
             }),
         }
     }
