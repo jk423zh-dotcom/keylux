@@ -964,8 +964,7 @@ mod tests {
             r"\\?\hid#vid_0c45&pid_800a&mi_03#instance-a",
         ));
     }
-}
-    use super::*;
+
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
