@@ -399,6 +399,9 @@ impl App {
                     );
                 if enabled.changed() {
                     self.settings.save();
+                    if !self.settings.enable_f75_max {
+                        self.pending_f75_max_save = None;
+                    }
                     self.engine.send(Cmd::SetF75MaxEnabled(self.settings.enable_f75_max));
                 }
                 theme::muted(
