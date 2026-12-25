@@ -1520,7 +1520,7 @@ impl eframe::App for App {
                         ed.frame_requested = false;
                         let f = ed.preview_frame(ed.comp.leds, &layout);
                         if let DeviceStatus::Connected { id, path, .. } = &status {
-                            if id == "0c45:800a" {
+                            if id.as_str() == "0c45:800a" {
                                 // The confirmation is bound to both the VID:PID
                                 // and the current HID path.
                                 if self.pending_f75_max_save.is_none() {
