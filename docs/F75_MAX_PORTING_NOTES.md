@@ -10,9 +10,22 @@ The user's wired keyboard enumerates as USB VID:PID `0c45:800a`. Windows reports
 - `USB\VID_0C45&PID_800A&MI_03`
 - `HID\VID_0C45&PID_800A&MI_03...` named "HID-compliant vendor-defined device"
 
-This confirms that a vendor-defined HID collection exists under MI_03. It does NOT, by itself, prove that MI_03 is the lighting collection. The external protocol notes identify the lighting interface by usage page `0xff13`; Windows' friendly name and MI number alone are insufficient to conclusively map the collection. There are multiple vendor-defined collections. Do not hard-code MI_03 as the RGB endpoint without descriptor/probe confirmation.
+The full HID descriptor supplied by the user confirms MI_03 is Usage Page `0xff13`, with 64-byte Input, Output, and Feature reports and unnumbered reports (implicit ID 0). Interface 2 is a separate Usage Page `0xff68` collection. See the confirmed descriptor section below.
 
 The public Aula-Control protocol reference identifies F75 Max USB-C as VID:PID `0c45:800a`, usage page `0xff13`, with 64-byte HID feature reports and report ID 0. It identifies `05ac:024f` as the 2.4 GHz receiver. F75 Max uses SONiX silicon and is a different protocol family from the F75/F75 Pro/F87 driver already in this repository.
+
+## Confirmed HID descriptor from the user's USBTreeView report
+
+The user supplied the complete USB descriptor for the wired keyboard. This resolves the earlier MI_03 uncertainty:
+
+- USB device: VID:PID `0c45:800a`, product string `AULA F75Max`, revision `0108`.
+- Configuration 1 exposes four interfaces (`MI_00` through `MI_03`).
+- Interface 3 (`MI_03`) has a HID report descriptor beginning with Usage Page `0xff13`, Usage `0x01`, Application Collection.
+- Within that collection, Usage `0x02` is Input (64-byte report), Usage `0x03` is Output (64-byte report), and Usage `0xff00` is Feature (64-byte report).
+- No Report ID item appears in this collection, indicating unnumbered reports (implicit report ID 0).
+- Interface 2 is a separate vendor-defined collection (Usage Page `0xff68`) and must not be mistaken for the lighting collection.
+
+This directly confirms MI_03 is the `0xff13` vendor HID collection documented by the external F75 Max protocol reference. The wired lighting collection is confirmed. The descriptor does not validate every command or the LED-index map; those still require protocol tests.
 
 ## F75 Max USB-C protocol reference
 
@@ -38,8 +51,8 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 - Do not send write commands merely to probe or identify a device. Use HID descriptors and read-only enumeration/probing first.
 - Do not send factory-reset, firmware-update, calibration, keymap-write, or undocumented commands.
 - Keep the existing F75 implementation and device IDs unchanged.
-- Before enabling writes, verify the exact HID collection (usage page, report ID, feature-report length) and implement packet/ack handling with tests.
-- Do not infer that MI_03 is the RGB endpoint solely from the Windows instance ID; it is currently a candidate collection only.
+- The wired lighting HID collection is confirmed as MI_03 by the supplied descriptor: Usage Page `0xff13`, unnumbered 64-byte Feature report. Do not confuse it with MI_02 (Usage Page `0xff68`).
+- Descriptor confirmation identifies the endpoint, but does not prove every write command or LED map; packet builders, acknowledgement handling, and hardware tests are still required.
 - The external reference is based on public notes and vendor-driver analysis. Its author reports later testing the application on a real F75 Max, but operations have different verification status. Key assignment is explicitly less verified and is out of scope.
 - Respect the vendor implementation's report pacing; aggressive writes may interfere with keyboard responsiveness.
 
