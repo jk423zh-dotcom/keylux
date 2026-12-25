@@ -8,6 +8,7 @@ use crate::color::ChannelOrder;
 use crate::device::{DeviceId, Frame, KeyPos, Link, RgbDevice};
 use crate::dongle::{self, Dongle};
 use crate::f75::F75;
+use crate::f75_max::F75Max;
 use crate::transport::{self, Choice, DeviceCandidate, ScanOptions};
 use crate::{Error, Result};
 
@@ -15,6 +16,7 @@ use crate::{Error, Result};
 pub enum Keyboard {
     Wired(F75),
     Wireless(Dongle),
+    F75Max(F75Max),
 }
 
 impl Keyboard {
@@ -26,10 +28,14 @@ impl Keyboard {
     pub fn discover(opts: &ScanOptions) -> Result<Vec<DeviceCandidate>> {
         let mut found = F75::discover(opts)?;
         found.extend(dongle::discover(&opts.allow)?);
+        found.extend(F75Max::discover(opts)?);
         Ok(found)
     }
 
     pub fn open_candidate(c: &DeviceCandidate, order: ChannelOrder) -> Result<Self> {
+        if c.id == DeviceId::new(crate::f75_max::VENDOR_ID, crate::f75_max::PRODUCT_ID) {
+            return F75Max::open_candidate(c).map(Keyboard::F75Max);
+        }
         match c.link {
             Link::Dongle => Dongle::open_candidate(c).map(Keyboard::Wireless),
             _ => F75::open_candidate(c, order).map(Keyboard::Wired),
@@ -44,7 +50,8 @@ impl Keyboard {
             _ => Err(Error::NotFound {
                 searched: crate::f75::protocol::KNOWN.len()
                     + dongle::KNOWN.len()
-                    + opts.allow.len(),
+                    + opts.allow.len()
+                    + usize::from(opts.enable_f75_max),
             }),
         }
     }
@@ -66,6 +73,7 @@ impl Keyboard {
         match self {
             Keyboard::Wired(k) => k.id(),
             Keyboard::Wireless(k) => k.id(),
+            Keyboard::F75Max(k) => k.id(),
         }
     }
 
@@ -73,6 +81,7 @@ impl Keyboard {
         match self {
             Keyboard::Wired(k) => k.link(),
             Keyboard::Wireless(_) => Link::Dongle,
+            Keyboard::F75Max(k) => k.link(),
         }
     }
 
@@ -80,6 +89,7 @@ impl Keyboard {
         match self {
             Keyboard::Wired(k) => k.hid_path(),
             Keyboard::Wireless(k) => k.hid_path(),
+            Keyboard::F75Max(k) => k.hid_path(),
         }
     }
 
@@ -91,6 +101,7 @@ impl Keyboard {
         match self {
             Keyboard::Wired(k) => k.can_change_mode(),
             Keyboard::Wireless(_) => false,
+            Keyboard::F75Max(_) => true,
         }
     }
 }
@@ -100,6 +111,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.name(),
             Keyboard::Wireless(k) => k.name(),
+            Keyboard::F75Max(k) => k.name(),
         }
     }
 
@@ -107,6 +119,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.led_count(),
             Keyboard::Wireless(k) => k.led_count(),
+            Keyboard::F75Max(k) => k.led_count(),
         }
     }
 
@@ -114,6 +127,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.layout(),
             Keyboard::Wireless(k) => k.layout(),
+            Keyboard::F75Max(k) => k.layout(),
         }
     }
 
@@ -121,6 +135,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.max_fps(),
             Keyboard::Wireless(k) => k.max_fps(),
+            Keyboard::F75Max(k) => k.max_fps(),
         }
     }
 
@@ -128,6 +143,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.ensure_per_key_mode(),
             Keyboard::Wireless(k) => k.ensure_per_key_mode(),
+            Keyboard::F75Max(k) => k.ensure_per_key_mode(),
         }
     }
 
@@ -135,6 +151,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.set_static(frame),
             Keyboard::Wireless(k) => k.set_static(frame),
+            Keyboard::F75Max(k) => k.set_static(frame),
         }
     }
 
@@ -142,6 +159,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.stream(frame),
             Keyboard::Wireless(k) => k.stream(frame),
+            Keyboard::F75Max(k) => k.stream(frame),
         }
     }
 
@@ -149,6 +167,7 @@ impl RgbDevice for Keyboard {
         match self {
             Keyboard::Wired(k) => k.set_max_fps(fps),
             Keyboard::Wireless(k) => k.set_max_fps(fps),
+            Keyboard::F75Max(k) => k.set_max_fps(fps),
         }
     }
 }
