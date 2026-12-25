@@ -530,8 +530,8 @@ fn run(
                         let cand = candidates[i].clone();
                         match Device::open(&cand, endpoint.as_ref().ok().copied().flatten()) {
                             Ok(mut kb) => {
-                                let ceiling = kb.fps_ceiling();
                                 kb.set_max_fps(max_fps);
+                                let ceiling = kb.fps_ceiling();
                                 // Once, before any streaming.
                                 let mode = kb.ensure_per_key_mode();
                                 let mut s = shared.lock().unwrap();
@@ -669,12 +669,21 @@ fn run(
                     shared.lock().unwrap().frame = preview;
                 }
                 Err(e) => {
+                    let ceiling = kb.fps_ceiling();
+                    {
+                        let mut state = shared.lock().unwrap();
+                        if state.max_fps_ceiling != ceiling {
+                            state.max_fps_ceiling = ceiling;
+                            ui_changed = true;
+                        }
+                    }
                     write_failures += 1;
                     if write_failures >= WRITE_FAILURES_BEFORE_DISCONNECT {
                         let mut s = shared.lock().unwrap();
                         s.status = DeviceStatus::Disconnected(e.to_string());
                         s.link = None;
                         s.fps = 0.0;
+                        s.max_fps_ceiling = p::MAX_FPS;
                         device = None;
                         live_preview = None;
                         needs_scan = true;
@@ -768,6 +777,16 @@ fn run(
                 }
             }
             Err(e) => {
+                // Adaptive F75 Max pacing may have lowered the effective
+                // ceiling after a failed transfer. Publish that to the slider.
+                let ceiling = kb.fps_ceiling();
+                {
+                    let mut state = shared.lock().unwrap();
+                    if state.max_fps_ceiling != ceiling {
+                        state.max_fps_ceiling = ceiling;
+                        ui_changed = true;
+                    }
+                }
                 // Usually unplugged — but over the radio it can equally be one
                 // timed-out write, so give it a couple of chances before
                 // tearing the connection down and telling the user it is gone.
@@ -777,6 +796,7 @@ fn run(
                     s.status = DeviceStatus::Disconnected(e.to_string());
                     s.fps = 0.0;
                     s.link = None;
+                    s.max_fps_ceiling = p::MAX_FPS;
                     drop(s);
                     device = None;
                     write_failures = 0;
