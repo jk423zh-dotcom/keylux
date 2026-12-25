@@ -126,21 +126,28 @@ fn unsupported_warnings(
     let max_detected = collections.iter().any(|c| {
         c.id == aula_protocol::compatibility::F75_MAX_WIRED
     });
-    let max_lighting_collection = collections.iter().any(|c| {
-        c.id == aula_protocol::compatibility::F75_MAX_WIRED
-            && c.usage_page == aula_protocol::f75_max::USAGE_PAGE
-            && c.usage == aula_protocol::f75_max::USAGE
-    });
+    let max_lighting_collections = collections
+        .iter()
+        .filter(|c| {
+            c.id == aula_protocol::compatibility::F75_MAX_WIRED
+                && c.usage_page == aula_protocol::f75_max::USAGE_PAGE
+                && c.usage == aula_protocol::f75_max::USAGE
+        })
+        .count();
     if max_detected && !enable_f75_max {
         warnings.push(
             "AULA F75 Max (0c45:800a) detected but disabled. Enable native AULA F75 Max support in Keyboard settings to use its wired USB-C lighting driver.".to_string(),
         );
-    } else if max_detected && !max_lighting_collection {
+    } else if max_detected && max_lighting_collections == 0 {
         warnings.push(format!(
             "AULA F75 Max (0c45:800a) is present, but Keylux did not see its expected HID collection (usage page 0x{:04x}, usage 0x{:04x}). No F75 Max commands will be sent.",
             aula_protocol::f75_max::USAGE_PAGE,
             aula_protocol::f75_max::USAGE,
         ));
+    } else if enable_f75_max && max_lighting_collections > 1 {
+        warnings.push(
+            "Multiple wired AULA F75 Max devices were found. Keylux's current device picker cannot distinguish identical VID:PID devices, so none were selected.".to_string(),
+        );
     }
 
     for collection in collections {
