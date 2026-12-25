@@ -71,6 +71,9 @@ pub enum Error {
     #[error("OpenRGB: {0}")]
     OpenRgb(String),
 
+    #[error("AULA F75 Max protocol: {0}")]
+    F75MaxProtocol(String),
+
     #[error("HID collection not found for {id} (usage page 0x{usage_page:04x}, usage 0x{usage:04x})")]
     HidCollectionNotFound {
         id: DeviceId,
