@@ -38,14 +38,14 @@ pub fn run() -> anyhow::Result<()> {
              Use devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n\
              --keyboard matches one exact device name and rejects duplicates.\n\
              --native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\n\
-             --enable-f75-max opts in to the wired F75 Max driver. Live frames do not save to flash; explicit static saves are persistent. The keyboard has no lighting readback.\n\
+             --enable-f75-max opts in to the experimental, not-yet-hardware-validated wired F75 Max driver. Live frames do not save to flash; explicit static saves send a flash command, but storage cannot be read back.\n\
              With no selector, the saved GUI selection is used, then automatic selection (AULA preferred)."
         );
         return Ok(());
     }
     if name == "keyboards" {
         println!("Reported variant: AULA F75 Wired 1a2c:9407 (lighting unsupported; see docs/F75-WIRED.md)");
-        println!("Native: AULA F75 (wired and receiver); AULA F75 Max (wired USB-C only, explicit opt-in)\nOpenRGB targets (USB; upstream Direct support, physical testing still required):");
+        println!("Native: AULA F75 (wired and receiver); experimental AULA F75 Max (wired USB-C only, explicit opt-in; not yet hardware-validated)\nOpenRGB targets (USB; upstream Direct support, physical testing still required):");
         for model in aula_protocol::openrgb::catalog::MODELS {
             println!("  {}  [{}]", model.name, model.usb_ids);
         }
