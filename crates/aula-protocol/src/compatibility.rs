@@ -3,13 +3,26 @@ use crate::DeviceId;
 
 /// Reported in issue #17; not confirmed to understand Sinowealth F75 commands.
 pub const F75_WIRED_UNVERIFIED: DeviceId = DeviceId::new(0x1a2c, 0x9407);
+/// Wired SONiX F75 Max identity. This ID must never be passed to either the
+/// legacy wired F75 protocol or the F75 receiver protocol.
+pub const F75_MAX_WIRED: DeviceId = DeviceId::new(0x0c45, 0x800a);
 
 pub fn unsupported_reason(id: DeviceId) -> Option<&'static str> {
-    (id == F75_WIRED_UNVERIFIED).then_some(
-        "AULA F75 Wired variant (1a2c:9407) detected. Its lighting protocol is not yet supported; \
-         per-key colors and animations are unavailable. Run `keylux diagnose --device 1a2c:9407` \
-         and see docs/F75-WIRED.md (issue #17).",
-    )
+    if id == F75_WIRED_UNVERIFIED {
+        Some(
+            "AULA F75 Wired variant (1a2c:9407) detected. Its lighting protocol is not yet supported; \
+             per-key colors and animations are unavailable. Run `keylux diagnose --device 1a2c:9407` \
+             and see docs/F75-WIRED.md (issue #17).",
+        )
+    } else if id == F75_MAX_WIRED {
+        Some(
+            "AULA F75 Max (0c45:800a) uses a separate SONiX protocol. Do not open it with the legacy \
+             F75 or receiver transport; use the dedicated wired F75 Max driver. Its 2.4 GHz receiver \
+             (05ac:024f) is not yet supported.",
+        )
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -19,6 +32,7 @@ mod tests {
     #[test]
     fn reported_variant_is_distinct_from_supported_hardware() {
         assert!(unsupported_reason(F75_WIRED_UNVERIFIED).is_some());
+        assert!(unsupported_reason(F75_MAX_WIRED).is_some());
         assert!(unsupported_reason(crate::f75::protocol::WIRED).is_none());
         assert!(unsupported_reason(DeviceId::new(0x1a2c, 0x9408)).is_none());
     }
