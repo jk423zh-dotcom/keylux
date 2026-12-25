@@ -26,6 +26,7 @@ pub const HIDAPI_BUFFER_LEN: usize = REPORT_LEN + 1;
 pub const REPORT_GAP_MS: u64 = 35;
 pub const ACK_TIMEOUT_MS: u64 = 1_500;
 pub const ACK_POLL_MS: u64 = 15;
+pub const LIVE_MAX_PACE: u32 = 4;
 pub const LIVE_PAGE_COUNT: usize = 8;
 pub const LIVE_FRAME_LEN: usize = LIVE_PAGE_COUNT * REPORT_LEN;
 pub const USER_DEFINED_MODE: u8 = 0x80;
@@ -302,9 +303,14 @@ impl F75MaxUsb {
     /// Start the vendor's live-frame mode with caller-supplied local clock
     /// fields. This writes reports but never saves them to flash.
     pub fn start_live(&self, clock: LiveClock) -> Result<()> {
+        self.start_live_with_pace(clock, 1)
+    }
+
+    fn start_live_with_pace(&self, clock: LiveClock, pace: u32) -> Result<()> {
+        let pace = pace.clamp(1, LIVE_MAX_PACE);
         for report in live_begin_reports(clock) {
             self.io.send(&hidapi_feature_buffer(&report))?;
-            std::thread::sleep(std::time::Duration::from_millis(7));
+            std::thread::sleep(std::time::Duration::from_millis(live_delay_ms(7, pace)));
             // Live initialisation replies are not protocol acknowledgements.
             let _ = self.io.receive();
         }
@@ -315,20 +321,29 @@ impl F75MaxUsb {
     /// Send one volatile live frame. The protocol has a separate 8-page path;
     /// it must never be confused with the 9-page persistent colour table.
     pub fn stream_live_frame(&self, frame: &[u8; LIVE_FRAME_LEN]) -> Result<()> {
+        self.stream_live_frame_with_pace(frame, 1)
+    }
+
+    fn stream_live_frame_with_pace(
+        &self,
+        frame: &[u8; LIVE_FRAME_LEN],
+        pace: u32,
+    ) -> Result<()> {
+        let pace = pace.clamp(1, LIVE_MAX_PACE);
         let command = select_live_frame_report();
         self.io.send(&hidapi_feature_buffer(&command))?;
-        std::thread::sleep(std::time::Duration::from_millis(7));
+        std::thread::sleep(std::time::Duration::from_millis(live_delay_ms(7, pace)));
         let _ = self.io.receive();
 
         for page in live_frame_pages(frame) {
             self.io.send(&hidapi_feature_buffer(&page))?;
-            std::thread::sleep(std::time::Duration::from_millis(3));
+            std::thread::sleep(std::time::Duration::from_millis(live_delay_ms(3, pace)));
         }
 
-        std::thread::sleep(std::time::Duration::from_millis(6));
+        std::thread::sleep(std::time::Duration::from_millis(live_delay_ms(6, pace)));
         let apply = apply_report();
         self.io.send(&hidapi_feature_buffer(&apply))?;
-        std::thread::sleep(std::time::Duration::from_millis(7));
+        std::thread::sleep(std::time::Duration::from_millis(live_delay_ms(7, pace)));
         let _ = self.io.receive();
         Ok(())
     }
@@ -352,9 +367,11 @@ impl F75MaxUsb {
         self.io.send(&hidapi_feature_buffer(payload))?;
 
         let deadline = Instant::now() + Duration::from_millis(ACK_TIMEOUT_MS);
+        // The reference uses max(report delay, 15 ms) between reply polls.
+        let poll_ms = REPORT_GAP_MS.max(ACK_POLL_MS);
         let mut last_reply: Option<Vec<u8>> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(ACK_POLL_MS));
+            std::thread::sleep(Duration::from_millis(poll_ms));
             match self.io.receive() {
                 Ok(raw) => {
                     if let Some(reply) = normalize_feature_reply(&raw) {
@@ -411,6 +428,10 @@ pub fn normalize_feature_reply(raw: &[u8]) -> Option<&[u8]> {
 /// enough to contain byte 3; data-page echo checks still require all 64 bytes.
 pub fn acknowledgement_matches(sent: &Report, reply: &[u8]) -> bool {
     reply.len() > 3 && reply[1] == sent[1] && reply[3] == 0x01
+}
+
+fn live_delay_ms(base_ms: u64, pace: u32) -> u64 {
+    base_ms.saturating_mul(u64::from(pace.clamp(1, LIVE_MAX_PACE)))
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -571,6 +592,7 @@ pub struct F75Max {
     name: String,
     live_started: bool,
     last_frame: Option<Frame>,
+    live_pace: u32,
     last_stream: Option<std::time::Instant>,
     min_gap: std::time::Duration,
 }
@@ -609,6 +631,7 @@ impl F75Max {
             name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
             live_started: false,
             last_frame: None,
+            live_pace: 1,
             last_stream: None,
             min_gap: std::time::Duration::from_millis(Self::MIN_FRAME_GAP_MS),
         }
@@ -719,7 +742,13 @@ impl RgbDevice for F75Max {
 
         self.respect_frame_gap();
         if !self.live_started {
-            self.io.start_live(LiveClock::now_utc())?;
+            if let Err(error) = self
+                .io
+                .start_live_with_pace(LiveClock::now_utc(), self.live_pace)
+            {
+                self.live_pace = (self.live_pace * 2).min(LIVE_MAX_PACE);
+                return Err(error);
+            }
             self.live_started = true;
         }
         let live = build_live_frame(&self.live_frame_colours(frame))
@@ -728,7 +757,11 @@ impl RgbDevice for F75Max {
         // roughly 50 ms at the vendor's documented delays. Measuring from the
         // end and sleeping another 50 ms would halve the actual frame rate.
         let frame_started = std::time::Instant::now();
-        self.io.stream_live_frame(&live)?;
+        if let Err(error) = self.io.stream_live_frame_with_pace(&live, self.live_pace) {
+            self.live_pace = (self.live_pace * 2).min(LIVE_MAX_PACE);
+            return Err(error);
+        }
+        self.live_pace = 1;
         self.last_stream = Some(frame_started);
         self.last_frame = Some(frame.clone());
         Ok(())
@@ -1037,6 +1070,21 @@ mod tests {
         assert_eq!(&reports[3][..2], &[0x04, 0x02]);
         assert!(reports.iter().all(|r| !(r[0] == 0x04 && r[1] == 0x13)));
         assert!(reports.iter().all(|r| !(r[0] == 0x04 && r[1] == 0xf0)));
+    }
+
+    #[test]
+    fn acknowledgement_polling_matches_vendor_minimum_and_report_pacing() {
+        assert_eq!(ACK_POLL_MS, 15);
+        assert_eq!(REPORT_GAP_MS.max(ACK_POLL_MS), 35);
+    }
+
+    #[test]
+    fn live_delays_back_off_up_to_four_times_after_transport_errors() {
+        assert_eq!(live_delay_ms(7, 1), 7);
+        assert_eq!(live_delay_ms(3, 2), 6);
+        assert_eq!(live_delay_ms(6, 4), 24);
+        assert_eq!(live_delay_ms(7, 99), 28);
+        assert_eq!(live_delay_ms(7, 0), 7);
     }
 
     #[test]
