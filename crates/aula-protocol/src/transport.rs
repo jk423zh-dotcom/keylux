@@ -91,9 +91,14 @@ impl Transport {
         let matches: Vec<&DeviceInfo> = api
             .device_list()
             .filter(|info| {
-                id_of(info) == id
-                    && info.usage_page() == usage_page
-                    && info.usage() == usage
+                descriptor_matches(
+                    id_of(info),
+                    info.usage_page(),
+                    info.usage(),
+                    id,
+                    usage_page,
+                    usage,
+                )
             })
             .collect();
 
@@ -592,6 +597,17 @@ fn describe(d: &DeviceInfo) -> CollectionInfo {
     }
 }
 
+fn descriptor_matches(
+    actual_id: DeviceId,
+    actual_page: u16,
+    actual_usage: u16,
+    expected_id: DeviceId,
+    expected_page: u16,
+    expected_usage: u16,
+) -> bool {
+    actual_id == expected_id && actual_page == expected_page && actual_usage == expected_usage
+}
+
 fn id_of(d: &DeviceInfo) -> DeviceId {
     DeviceId::new(d.vendor_id(), d.product_id())
 }
@@ -623,6 +639,19 @@ impl CollectionInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_descriptor_match_selects_only_the_f75_max_lighting_collection() {
+        let id = DeviceId::new(0x0c45, 0x800a);
+        assert!(descriptor_matches(id, 0xff13, 0x0001, id, 0xff13, 0x0001));
+        // The screen/secondary vendor collection is not the lighting interface.
+        assert!(!descriptor_matches(id, 0xff68, 0x0001, id, 0xff13, 0x0001));
+        // A different collection usage on the same page is not accepted.
+        assert!(!descriptor_matches(id, 0xff13, 0x0002, id, 0xff13, 0x0001));
+        // A different device with a superficially similar descriptor is not accepted.
+        assert!(!descriptor_matches(DeviceId::new(0x0c45, 0x800b), 0xff13, 1, id, 0xff13, 1));
+    }
+
 
     #[test]
     fn short_output_reports_are_errors_instead_of_successful_lighting_frames() {
