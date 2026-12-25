@@ -137,8 +137,8 @@ impl Transport {
     }
 
     /// Open the exact path from a descriptor-matched candidate, rechecking
-    /// the VID/PID and top-level usage before opening. This supports multiple
-    /// identical F75 Max keyboards without confusing their collections.
+    /// the VID/PID and top-level usage before opening. The current app refuses
+    /// ambiguous duplicate devices because its picker identifies by VID/PID.
     pub fn open_usage_collection_path(
         path: &str,
         id: DeviceId,
