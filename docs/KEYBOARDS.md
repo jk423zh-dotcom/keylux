@@ -65,8 +65,9 @@ The native AULA F75 remains an additional supported model. The wired AULA F75
 Max is experimental and not yet validated; enable it explicitly in Settings →
 Keyboard before it appears in the device picker. Its live-frame path is volatile;
 static saves write the user-defined lighting mode and per-key colour table to
-flash. The keyboard has no known lighting readback, so prior custom settings
-cannot be restored automatically. `keylux keyboards` prints the reference
+flash. Before saving, Keylux shows a confirmation explaining that the keyboard
+has no known lighting readback, so prior custom settings cannot be restored
+automatically. `keylux keyboards` prints the reference
 targets; `keylux devices` prints actual connected devices.
 
 The backend also discovers other OpenRGB keyboards that expose a **Direct**
