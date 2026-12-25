@@ -44,7 +44,7 @@ pub fn hidapi_feature_buffer(payload: &Report) -> [u8; REPORT_LEN + 1] {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BuildError {
-    #[error("LED index {0} is outside the per-key table")]
+    #[error("LED index {0} is outside the supported F75 Max LED map")]
     LedOutOfRange(u8),
     #[error("LED index {0} appears more than once")]
     DuplicateLed(u8),
@@ -312,7 +312,7 @@ impl F75MaxUsb {
                     if let Some(reply) = normalize_feature_reply(&raw) {
                         let matches = match kind {
                             ReplyKind::Ack => acknowledgement_matches(payload, reply),
-                            ReplyKind::Echo => reply == payload,
+                            ReplyKind::Echo => reply == &payload[..],
                         };
                         if matches {
                             return Ok(true);
@@ -420,7 +420,9 @@ impl LiveClock {
         let mp = (5 * doy + 2) / 153;
         let day = doy - (153 * mp + 2) / 5 + 1;
         let month = mp + if mp < 10 { 3 } else { -9 };
-        year += i64::from(month <= 2);
+        if month <= 2 {
+            year += 1;
+        }
 
         Self {
             year_since_2000: year.saturating_sub(2000).clamp(0, 255) as u16,
