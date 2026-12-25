@@ -367,7 +367,7 @@ mod tests {
         let enabled = unsupported_warnings(&[c.clone()], true);
         assert!(enabled.is_empty());
 
-        let mut hidapi_mismatch = c;
+        let mut hidapi_mismatch = c.clone();
         hidapi_mismatch.usage_page = 0xff00;
         let mismatch = unsupported_warnings(&[hidapi_mismatch], true);
         assert_eq!(mismatch.len(), 1);
