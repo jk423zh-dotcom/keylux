@@ -98,8 +98,10 @@ The **Scan for receivers** button belongs to the native AULA discovery path;
 OpenRGB handles other manufacturers' receivers itself.
 
 On Linux, install OpenRGB's [udev rules](https://openrgb.org/udev.html) for the
-other keyboards. Keylux's `packaging/70-aula.rules` only covers its native HID
-driver. The OpenRGB backend itself needs a TCP connection, not HID access.
+other keyboards. Keylux's `packaging/70-aula.rules` grants scoped access to the
+native F75, the wired F75 Max, and the confirmed legacy F75 receiver. The F75
+Max's 2.4 GHz receiver is not supported. The OpenRGB backend itself needs a TCP
+connection, not HID access.
 
 ### CLI
 
