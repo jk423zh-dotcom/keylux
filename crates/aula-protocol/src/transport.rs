@@ -759,6 +759,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn descriptor_transport_rejects_non_max_ids_before_enumerating_hid() {
+        let other = DeviceId::new(0x258a, 0x010c);
+        assert!(matches!(
+            Transport::open_usage_collection(other, 0xff13, 1, 0, 65),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        assert!(matches!(
+            discover_usage_collections(other, 0xff13, 1, "not F75 Max", Link::Wired),
+            Err(Error::UnsupportedHardware(_))
+        ));
+    }
+
+    #[test]
     fn exact_descriptor_match_selects_only_the_f75_max_lighting_collection() {
         let id = DeviceId::new(0x0c45, 0x800a);
         assert!(descriptor_matches(id, 0xff13, 0x0001, id, 0xff13, 0x0001));
