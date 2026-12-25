@@ -1,48 +1,57 @@
 # AULA F75 Max porting notes
 
-Status: protocol research only. This document does not claim that native F75 Max support has been implemented.
+Status: protocol research only. Native F75 Max support has NOT yet been implemented or hardware-tested in Keylux.
 
-## Hardware identity
+## Hardware identity and Windows enumeration
 
-The user's wired keyboard enumerates as USB VID:PID `0c45:800a`. Windows reported these interfaces:
+The user's wired keyboard enumerates as USB VID:PID `0c45:800a`. Windows reports USB interfaces `MI_00` through `MI_03`, including:
 
 - `USB\VID_0C45&PID_800A&MI_02`
 - `USB\VID_0C45&PID_800A&MI_03`
-- HID collections under `MI_00` through `MI_03`
+- `HID\VID_0C45&PID_800A&MI_03...` named "HID-compliant vendor-defined device"
 
-The public Aula-Control protocol reference identifies F75 Max USB-C as VID:PID `0c45:800a`, usage page `0xff13`, using 64-byte HID feature reports with report ID 0. The same source identifies `05ac:024f` as the 2.4 GHz receiver. The F75 Max is a different hardware/protocol family from the F75/F75 Pro/F87 protocol already implemented in this repository.
+This confirms that a vendor-defined HID collection exists under MI_03. It does NOT, by itself, prove that MI_03 is the lighting collection. The external protocol notes identify the lighting interface by usage page `0xff13`; Windows' friendly name and MI number alone are insufficient to conclusively map the collection. There are multiple vendor-defined collections. Do not hard-code MI_03 as the RGB endpoint without descriptor/probe confirmation.
+
+The public Aula-Control protocol reference identifies F75 Max USB-C as VID:PID `0c45:800a`, usage page `0xff13`, with 64-byte HID feature reports and report ID 0. It identifies `05ac:024f` as the 2.4 GHz receiver. F75 Max uses SONiX silicon and is a different protocol family from the F75/F75 Pro/F87 driver already in this repository.
 
 ## F75 Max USB-C protocol reference
 
-The external reference implementation describes the following high-level sequence for a key-colour write:
+The external Aula-Control implementation documents 64-byte feature reports (report ID 0). Command reports start with `04 <op>`. A command acknowledgement is read with a feature GET and has `01` at byte 3 when accepted. The implementation waits about 35 ms between ordinary reports; its session layer uses bounded polling for acknowledgements.
 
-1. Begin: command `04 18`.
-2. Select key-colour block: command `04 23`.
-3. Send nine 64-byte data packets containing the 576-byte key-colour table (four-byte records: index, red, green, blue).
+Per-key static colours:
+
+1. Begin write: command `04 18`.
+2. Select key-colour block: command `04 23`, with byte 8 set to 9 packets.
+3. Send nine 64-byte data packets containing a 576-byte table. Each four-byte record is `index, red, green, blue`; the last two bytes of the table are `AA 55`.
 4. Apply: command `04 02`.
-5. Save to flash: command `04 f0` only when persistence is intended.
+5. Save: command `04 F0` when the change should persist in flash.
 
-The reference also documents a separate live-frame path (`04 20`) for animation. This is not the same protocol as the existing F75 520-byte feature-report transport.
+The F75 Max has a separate lighting configuration block. Its user-defined/per-key mode is mode `0x80`; selecting that mode and writing the key table are separate operations. The external reference says the keyboard cannot report its current lighting/settings back, so software must not claim it read back the resulting colours.
+
+Live animation is a separate path: command `04 20`, eight 64-byte pages (512 bytes total) of four-byte `index, red, green, blue` records, then apply `04 02`. The documented live LED order is not simply ascending LED index; it follows the vendor layout, adds two non-key lights, and places left/down/right arrows last. Do not reuse the existing F75 streaming packet format or assume the F75 LED map applies.
+
+The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot carry the 576-byte per-key table. Initial Keylux support should target USB-C only.
 
 ## Safety constraints
 
 - Do not route `0c45:800a` through the existing `f75::F75` driver.
-- Do not send F75/F75 Max write commands merely to probe or identify a device.
-- Do not send factory-reset, firmware-update, calibration, or undocumented commands.
+- Do not send write commands merely to probe or identify a device. Use HID descriptors and read-only enumeration/probing first.
+- Do not send factory-reset, firmware-update, calibration, keymap-write, or undocumented commands.
 - Keep the existing F75 implementation and device IDs unchanged.
 - Before enabling writes, verify the exact HID collection (usage page, report ID, feature-report length) and implement packet/ack handling with tests.
-- The external Aula-Control project warns that the keyboard cannot report its stored settings back; an acknowledgement is not a readback of the resulting colour table.
-- The external reference says its F75 Max protocol is based on public notes and vendor-driver analysis. Its author reports later testing the application on an F75 Max, but individual operations (especially key assignment) have different verification status. Treat each operation according to its documented evidence.
+- Do not infer that MI_03 is the RGB endpoint solely from the Windows instance ID; it is currently a candidate collection only.
+- The external reference is based on public notes and vendor-driver analysis. Its author reports later testing the application on a real F75 Max, but operations have different verification status. Key assignment is explicitly less verified and is out of scope.
+- Respect the vendor implementation's report pacing; aggressive writes may interfere with keyboard responsiveness.
 
 ## Required Rust integration work
 
-1. Add a separate `f75_max` protocol module and a 64-byte feature-report transport path.
-2. Identify the F75 Max vendor HID collection safely by descriptors; do not rely on the interface number alone.
-3. Implement pure packet builders and parsers with unit tests before hardware writes.
-4. Add an F75 Max-specific LED map. Do not reuse the existing F75 LED map.
+1. Add a separate `f75_max` protocol module and 64-byte feature-report support.
+2. Identify the correct F75 Max vendor HID collection by descriptor/probe, not by MI number alone.
+3. Implement pure packet builders and parsers with unit tests before enabling hardware writes.
+4. Add an F75 Max-specific key/LED map and live-frame ordering.
 5. Add a distinct device enum variant and route discovery/opening to the F75 Max driver.
-6. Add an explicit opt-in hardware test path. Start with a reversible, low-risk static colour test; only add animation after static writes and timing are verified.
-7. Run formatting, unit tests, and Windows build checks before producing any installer.
+6. Add an explicit opt-in hardware test path. Begin with one reversible static colour test; add animation only after static writes and timing are verified.
+7. Run formatting, unit tests, and Windows build checks before producing an installer.
 
 ## References
 
