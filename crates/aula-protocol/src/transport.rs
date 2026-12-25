@@ -84,8 +84,13 @@ impl Transport {
         report_id: u8,
         packet_len: usize,
     ) -> Result<Self> {
-        if let Some(reason) = crate::compatibility::unsupported_reason(id) {
-            return Err(Error::UnsupportedHardware(reason));
+        // This exact-descriptor opener is also the sole path allowed for
+        // the F75 Max ID. All legacy F75 and receiver open paths reject that
+        // ID through compatibility::unsupported_reason().
+        if id != crate::compatibility::F75_MAX_WIRED {
+            if let Some(reason) = crate::compatibility::unsupported_reason(id) {
+                return Err(Error::UnsupportedHardware(reason));
+            }
         }
         let api = HidApi::new().map_err(Error::Hid)?;
         let matches: Vec<&DeviceInfo> = api
