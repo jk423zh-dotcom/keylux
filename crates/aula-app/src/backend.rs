@@ -85,8 +85,10 @@ impl DiscoveryCache {
         let signature = aula_protocol::transport::enumeration_signature().ok();
         if force || signature.is_none() || signature != self.signature {
             self.signature = signature;
-            self.unsupported_warnings =
-                unsupported_warnings(&aula_protocol::transport::list_all().unwrap_or_default());
+            self.unsupported_warnings = unsupported_warnings(
+                &aula_protocol::transport::list_all().unwrap_or_default(),
+                opts.enable_f75_max,
+            );
             match Keyboard::discover(opts) {
                 Ok(found) => {
                     self.native = found;
