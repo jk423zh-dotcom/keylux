@@ -137,9 +137,10 @@ board. Choose **Automatic** in the GUI to clear a saved selection.
 
 With no backend flag, the CLI uses enabled backends from settings and honors
 the saved GUI selection. `--openrgb IP:PORT` restricts it to that server;
-`--native` restricts it to AULA. `--enable-f75-max` is required to include the
-experimental wired Max driver for that invocation. CLI overrides do not modify
-saved settings.
+`--native` restricts it to AULA. `--enable-f75-max` opts in to the experimental
+wired Max driver for that invocation when the saved Keyboard setting is off.
+The CLI also honors the remembered Keyboard settings opt-in. CLI overrides do
+not modify saved settings.
 
 ## Behavior and limits
 
