@@ -273,7 +273,11 @@ impl App {
         ctx: &egui::Context,
         active_device: Option<(&str, &str)>,
     ) {
-        let Some((target, path, _)) = self.pending_f75_max_save.as_ref() else {
+        let Some((target, path)) = self
+            .pending_f75_max_save
+            .as_ref()
+            .map(|(target, path, _)| (target.clone(), path.clone()))
+        else {
             return;
         };
         if active_device != Some((target.as_str(), path.as_str())) {
