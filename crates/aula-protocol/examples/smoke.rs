@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! cargo run --example smoke -- scan             # devices that speak the protocol
+//! cargo run --example smoke -- scan --enable-f75-max # include wired F75 Max (opt-in)
 //! cargo run --example smoke -- scan --deep      # + unrecognised keyboard-shaped hardware
 //! cargo run --example smoke -- scan --deep --all  # + anything with a vendor collection
 //! cargo run --example smoke -- info             # list HID collections, pick the RGB one
@@ -124,6 +125,7 @@ fn scan_options(args: &[String]) -> ScanOptions {
         allow,
         deep: args.iter().any(|a| a == "--deep"),
         include_non_keyboards: args.iter().any(|a| a == "--all"),
+        enable_f75_max: args.iter().any(|a| a == "--enable-f75-max"),
     }
 }
 
