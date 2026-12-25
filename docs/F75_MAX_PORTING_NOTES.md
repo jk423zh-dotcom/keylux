@@ -62,7 +62,7 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 - Added unit tests for command bytes and padding, report-ID framing, table record offsets/trailer, invalid and duplicate LED indices, nine-page sequence length, acknowledgement parsing, live LED ordering, eight-page live frames, and live-clock packet bounds.
 - Added descriptor-specific HID collection opening. It matches the exact VID:PID plus Usage Page `0xff13` and Usage `0x01`, refuses zero or multiple matches, and sends no probe. This keeps the keyboard's `0xff68` screen collection separate. When opening from the app, it rechecks and opens the exact path from the selected candidate, so two identical keyboards cannot be confused.
 - Added compatibility guards for both F75 Max IDs: `0c45:800a` is blocked from the legacy wired F75 and receiver protocols, while `05ac:024f` is blocked from the legacy receiver protocol. These guards apply even if either ID is present in the remembered-device allow-list. The dedicated exact-descriptor F75 Max USB-C opener is the only path that bypasses the wired-ID legacy-protocol block.
-- Added an explicit `F75MaxUsb` handle with acknowledged nine-page per-key writes, a separate optional flash-save argument, and the vendor's volatile eight-page live-frame sender. Merely opening the handle does not change keyboard state; only explicit write methods send reports.
+- Added an explicit `F75MaxUsb` handle with acknowledged nine-page per-key writes, a separate optional flash-save argument, and the vendor's volatile eight-page live-frame sender. Merely opening the handle does not change keyboard state; only explicit write methods send reports. App connection selects user-defined mode without saving it. The explicit static-save path persists both the mode and colour table; live animation does not write flash.
 - Added `F75Max` as its own `RgbDevice` backend, including an 80-key layout, 122 LED frame slots, a separate live LED order, pacing, and keepalive logic. The F75 Max is routed by exact VID:PID to this driver and never through the legacy `f75::F75` implementation.
 - Added a default-off `enable_f75_max` setting, a Keyboard settings checkbox, an engine toggle command, and CLI `--enable-f75-max` support. With the setting off, normal discovery excludes the F75 Max. Turning it on is an explicit opt-in: connection setup selects user-defined mode and saves that mode; static colour writes also save the colour table. Live frames are volatile and are not saved.
 - Added the F75 Max variant to the generic `Keyboard` abstraction; the existing effect engine and UI can now use the standard device interface.
@@ -71,8 +71,8 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 ## Remaining work
 
 1. Compile, format, and run the full workspace unit-test suite, plus Windows CI. These checks have not been run from this environment.
-2. Review the F75 Max key/LED table against hardware and verify static colours before exposing animation as production-ready.
-3. Perform an explicit, user-approved wired hardware test with a reversible colour pattern. Do not run this automatically.
+2. Review the F75 Max key/LED table against hardware before exposing animation as production-ready.
+3. Perform an explicitly user-approved wired hardware test. The keyboard has no known lighting readback, so the prior custom lighting state cannot be restored automatically; explain this before the test and do not run it without permission.
 4. Verify the returned acknowledgements and real LED response. The keyboard has no known colour readback command, so visual inspection is required.
 5. Add the separate 2.4 GHz receiver only after its 32-byte output-report path is implemented and independently verified.
 
