@@ -968,6 +968,23 @@ mod tests {
     }
 
     #[test]
+    fn every_layout_key_has_a_live_frame_slot() {
+        let layout: Vec<u8> = f75_max_layout()
+            .into_iter()
+            .map(|key| key.led as u8)
+            .collect();
+        let mut live_keys: Vec<u8> = LIVE_LED_ORDER
+            .iter()
+            .copied()
+            .filter(|led| *led != 97 && *led != 98)
+            .collect();
+        let mut layout_sorted = layout;
+        layout_sorted.sort_unstable();
+        live_keys.sort_unstable();
+        assert_eq!(layout_sorted, live_keys);
+    }
+
+    #[test]
     fn live_led_order_has_82_unique_indices_and_arrows_at_the_end() {
         let mut sorted = LIVE_LED_ORDER.to_vec();
         sorted.sort_unstable();
