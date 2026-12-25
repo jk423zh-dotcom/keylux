@@ -349,9 +349,11 @@ impl F75MaxUsb {
     }
 
     fn send_only(&self, payload: &Report) -> Result<()> {
+        // The next report (if any) owns the next 35 ms pre-send delay.
+        // Do not add a second post-send pause here: the vendor step runner
+        // waits once before each report, including fire-and-forget payloads.
         std::thread::sleep(std::time::Duration::from_millis(REPORT_GAP_MS));
         self.io.send(&hidapi_feature_buffer(payload))?;
-        std::thread::sleep(std::time::Duration::from_millis(REPORT_GAP_MS));
         Ok(())
     }
 
