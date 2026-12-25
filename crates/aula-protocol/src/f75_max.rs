@@ -435,6 +435,23 @@ fn live_delay_ms(base_ms: u64, pace: u32) -> u64 {
     base_ms.saturating_mul(u64::from(pace.clamp(1, LIVE_MAX_PACE)))
 }
 
+/// Lower-bound time spent in one live-frame transfer, excluding HID call
+/// latency. The app's requested frame period cannot be shorter than this.
+fn live_frame_transfer_ms(pace: u32) -> u64 {
+    live_delay_ms(7, pace)
+        + (LIVE_PAGE_COUNT as u64 * live_delay_ms(3, pace))
+        + live_delay_ms(6, pace)
+        + live_delay_ms(7, pace)
+}
+
+fn effective_frame_period_ms(min_gap: std::time::Duration, pace: u32) -> u64 {
+    min_gap
+        .as_millis()
+        .min(u128::from(u64::MAX)) as u64
+        .max(live_frame_transfer_ms(pace))
+        .max(1)
+}
+
 fn should_send_flash_save(persist_to_flash: bool, apply_acknowledged: bool) -> bool {
     persist_to_flash && apply_acknowledged
 }
@@ -703,7 +720,7 @@ impl RgbDevice for F75Max {
     }
 
     fn max_fps(&self) -> u32 {
-        (1_000 / self.min_gap.as_millis().max(1) as u64) as u32
+        (1_000 / effective_frame_period_ms(self.min_gap, self.live_pace)).max(1) as u32
     }
 
     fn ensure_per_key_mode(&mut self) -> Result<bool> {
@@ -1098,6 +1115,18 @@ mod tests {
         assert!(!all_flash_saves_sent(true, false, true));
         assert!(!all_flash_saves_sent(true, true, false));
         assert!(all_flash_saves_sent(true, true, true));
+    }
+
+    #[test]
+    fn reported_live_fps_ceiling_includes_adaptive_transfer_pacing() {
+        let min_gap = std::time::Duration::from_millis(50);
+        assert_eq!(live_frame_transfer_ms(1), 44);
+        assert_eq!(effective_frame_period_ms(min_gap, 1), 50);
+        assert_eq!(effective_frame_period_ms(min_gap, 2), 88);
+        assert_eq!(effective_frame_period_ms(min_gap, 4), 176);
+        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 1), 20);
+        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 2), 11);
+        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 4), 5);
     }
 
     #[test]
