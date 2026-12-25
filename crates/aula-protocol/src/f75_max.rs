@@ -168,8 +168,9 @@ pub struct ApplyResult {
     /// vendor client treats a missing apply acknowledgement as soft/unconfirmed
     /// because the device may be busy.
     pub apply_acknowledged: bool,
-    /// Whether flash persistence was requested and its save report was sent.
-    /// This does not mean the save was read back or independently verified.
+    /// Whether all requested flash-save reports were sent, one for each
+    /// acknowledged configuration block. The keyboard does not acknowledge
+    /// these reports, so this does not verify that data was stored.
     pub save_report_sent: bool,
 }
 
@@ -719,7 +720,7 @@ impl RgbDevice for F75Max {
             .set_per_key_colours(&self.key_frame_colours(frame), true)?;
         if !result.apply_acknowledged || !result.save_report_sent {
             return Err(Error::F75MaxProtocol(
-                "the keyboard did not confirm the static apply step, so Keylux did not send the flash-save command".into(),
+                "the keyboard did not confirm every static apply step, so Keylux did not send all flash-save commands".into(),
             ));
         }
         self.live_started = false;
