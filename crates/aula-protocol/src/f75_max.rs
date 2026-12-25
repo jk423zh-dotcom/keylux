@@ -180,27 +180,13 @@ impl F75MaxUsb {
         &self.io.path
     }
 
-    /// Apply a complete indexed per-key colour table over USB-C.
-    ///
-    /// The operation is intentionally not automatic on open. It switches the
-    /// lighting block to user-defined mode, sends the nine table pages, and
-    /// applies them. Flash writes are opt-in through `persist_to_flash`.
-    /// A successful acknowledgement only confirms protocol acceptance, not
-    /// optical readback of the LEDs (the keyboard exposes no known colour read).
-    pub fn set_per_key_colours(
-        &self,
-        colours: &[(u8, [u8; 3])],
-        persist_to_flash: bool,
-    ) -> Result<ApplyResult> {
-        let table_reports = key_colour_write_reports(colours)
-            .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
-
-        // Match the vendor sequence: begin, select lighting block, raw
-        // user-defined settings payload, apply, optional save.
+    /// Select volatile user-defined/per-key mode. The optional save is a
+    /// separate report and is never sent unless explicitly requested.
+    pub fn set_user_defined_mode(&self, brightness: u8, persist_to_flash: bool) -> Result<bool> {
         self.send_checked(&begin_report(), ReplyKind::Ack, false, "begin lighting update")?;
         self.send_checked(&select_lighting_report(), ReplyKind::Ack, false, "select lighting block")?;
-        self.send_only(&user_defined_lighting_payload(5))?;
-        let mode_apply_ack = self.send_checked(
+        self.send_only(&user_defined_lighting_payload(brightness))?;
+        let applied = self.send_checked(
             &apply_report(),
             ReplyKind::Ack,
             true,
@@ -209,16 +195,27 @@ impl F75MaxUsb {
         if persist_to_flash {
             self.send_only(&save_report())?;
         }
+        Ok(applied)
+    }
 
-        // The colour table is a distinct transaction. Each data page must be
-        // echoed exactly before the next page is sent.
-        self.send_checked(&table_reports[0], ReplyKind::Ack, false, "begin key-colour update")?;
-        self.send_checked(&table_reports[1], ReplyKind::Ack, false, "select key-colour block")?;
-        for (page, report) in table_reports[2..2 + KEY_TABLE_PAGES].iter().enumerate() {
+    /// Write only the per-key table, assuming the keyboard is already in
+    /// user-defined mode. This is the volatile path unless flash saving is
+    /// explicitly selected.
+    pub fn set_key_colours(
+        &self,
+        colours: &[(u8, [u8; 3])],
+        persist_to_flash: bool,
+    ) -> Result<bool> {
+        let reports = key_colour_write_reports(colours)
+            .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
+
+        self.send_checked(&reports[0], ReplyKind::Ack, false, "begin key-colour update")?;
+        self.send_checked(&reports[1], ReplyKind::Ack, false, "select key-colour block")?;
+        for (page, report) in reports[2..2 + KEY_TABLE_PAGES].iter().enumerate() {
             let name = format!("key-colour page {}/{}", page + 1, KEY_TABLE_PAGES);
             self.send_checked(report, ReplyKind::Echo, false, &name)?;
         }
-        let colours_apply_ack = self.send_checked(
+        let applied = self.send_checked(
             &apply_report(),
             ReplyKind::Ack,
             true,
@@ -227,9 +224,20 @@ impl F75MaxUsb {
         if persist_to_flash {
             self.send_only(&save_report())?;
         }
+        Ok(applied)
+    }
 
+    /// Convenience operation matching the vendor application: select
+    /// user-defined mode, then write the indexed colour table.
+    pub fn set_per_key_colours(
+        &self,
+        colours: &[(u8, [u8; 3])],
+        persist_to_flash: bool,
+    ) -> Result<ApplyResult> {
+        let mode_ack = self.set_user_defined_mode(5, persist_to_flash)?;
+        let colours_ack = self.set_key_colours(colours, persist_to_flash)?;
         Ok(ApplyResult {
-            apply_acknowledged: mode_apply_ack && colours_apply_ack,
+            apply_acknowledged: mode_ack && colours_ack,
             saved_to_flash: persist_to_flash,
         })
     }
