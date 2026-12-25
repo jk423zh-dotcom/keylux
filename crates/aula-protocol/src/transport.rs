@@ -319,8 +319,9 @@ pub struct ScanOptions {
     /// With `deep`, drop the requirement that the device also present a
     /// keyboard collection.
     pub include_non_keyboards: bool,
-    /// Enable descriptor-only discovery of the wired SONiX F75 Max. Disabled
-    /// by default because connecting it causes the app to select per-key mode.
+    /// Enable descriptor-only discovery of the wired SONiX F75 Max. Off by
+    /// default; enumeration is read-only, and the app only opens/streams it
+    /// after this explicit opt-in. Generic connection setup sends no reports.
     pub enable_f75_max: bool,
 }
 
