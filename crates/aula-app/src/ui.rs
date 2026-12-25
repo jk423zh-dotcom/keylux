@@ -318,7 +318,7 @@ impl App {
                 if confirmed && active_device == Some((target.as_str(), path.as_str())) {
                     self.engine.send(Cmd::WriteToNvram {
                         target,
-                        expected_path: Some(path),
+                        expected_path: path,
                         frame,
                     });
                 }
@@ -1530,7 +1530,7 @@ impl eframe::App for App {
                             } else {
                                 self.engine.send(Cmd::WriteToNvram {
                                     target: id.clone(),
-                                    expected_path: Some(path.clone()),
+                                    expected_path: path.clone(),
                                     frame: f,
                                 });
                             }
