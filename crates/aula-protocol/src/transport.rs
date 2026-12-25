@@ -261,6 +261,9 @@ pub struct ScanOptions {
     /// With `deep`, drop the requirement that the device also present a
     /// keyboard collection.
     pub include_non_keyboards: bool,
+    /// Enable descriptor-only discovery of the wired SONiX F75 Max. Disabled
+    /// by default because its driver writes lighting reports during operation.
+    pub enable_f75_max: bool,
 }
 
 /// What a scan is looking for.
