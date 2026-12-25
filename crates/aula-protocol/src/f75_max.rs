@@ -740,6 +740,12 @@ impl RgbDevice for F75Max {
                 self.led_count()
             )));
         }
+        // A static-mode command invalidates the current live session even if
+        // a later acknowledgement or flash-save step fails. The next animation
+        // must run the four-report live initialisation again.
+        self.live_started = false;
+        self.live_pace = 1;
+        self.last_frame = None;
         let result = self
             .io
             .set_per_key_colours(&self.key_frame_colours(frame), true)?;
@@ -748,9 +754,6 @@ impl RgbDevice for F75Max {
                 "the keyboard did not confirm every static apply step, so Keylux did not send all flash-save commands".into(),
             ));
         }
-        self.live_started = false;
-        self.live_pace = 1;
-        self.last_frame = None;
         Ok(())
     }
 
