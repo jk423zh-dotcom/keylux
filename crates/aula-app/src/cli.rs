@@ -395,6 +395,13 @@ mod tests {
     }
 
     #[test]
+    fn f75_max_cli_flag_is_an_explicit_opt_in() {
+        let args = vec!["--enable-f75-max".to_string()];
+        let settings = connection_settings(&args).unwrap();
+        assert!(settings.enable_f75_max);
+    }
+
+    #[test]
     fn connection_flags_do_not_consume_effect_parameters() {
         let args = [
             "solid",
