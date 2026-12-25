@@ -84,4 +84,4 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 - External F75 Max protocol reference: https://github.com/FaizAsta/Aula-Control/blob/main/docs/PROTOCOL.md
 - External F75 Max implementation: https://github.com/FaizAsta/Aula-Control/blob/main/src/js/max.js
 
-This note is a research record, not a working driver or a claim of successful hardware control.
+This is an early code port, not a hardware-validated release. Do not present the driver as confirmed working until the full build/test suite and physical keyboard validation pass.
