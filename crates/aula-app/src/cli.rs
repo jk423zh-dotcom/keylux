@@ -228,6 +228,7 @@ fn diagnose(args: &[String]) -> anyhow::Result<()> {
 fn scan_options(settings: &Settings) -> ScanOptions {
     ScanOptions {
         allow: settings.allow_list(),
+        enable_f75_max: settings.enable_f75_max,
         ..Default::default()
     }
 }
@@ -246,6 +247,9 @@ fn connection_settings(args: &[String]) -> anyhow::Result<Settings> {
     }
     if native {
         settings.openrgb_enabled = false;
+    }
+    if args.iter().any(|s| s == "--enable-f75-max") {
+        settings.enable_f75_max = true;
     }
     Ok(settings)
 }
