@@ -164,8 +164,9 @@ pub fn key_colour_write_reports(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApplyResult {
     /// Whether the keyboard returned the documented accepted acknowledgement
-    /// for the final apply command. The vendor client treats a missing apply
-    /// acknowledgement as soft/unconfirmed because the device may be busy.
+    /// for every apply command in the combined mode-and-colour operation. The
+    /// vendor client treats a missing apply acknowledgement as soft/unconfirmed
+    /// because the device may be busy.
     pub apply_acknowledged: bool,
     /// Whether flash persistence was requested and its save report was sent.
     /// This does not mean the save was read back or independently verified.
