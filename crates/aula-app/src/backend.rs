@@ -70,6 +70,7 @@ pub fn discover_openrgb(endpoint: SocketAddr) -> Discovery {
 #[derive(Default)]
 pub struct DiscoveryCache {
     signature: Option<Vec<String>>,
+    enable_f75_max: Option<bool>,
     native: Vec<DeviceCandidate>,
     native_warning: Option<String>,
     unsupported_warnings: Vec<String>,
@@ -83,8 +84,13 @@ impl DiscoveryCache {
         force: bool,
     ) -> Discovery {
         let signature = aula_protocol::transport::enumeration_signature().ok();
-        if force || signature.is_none() || signature != self.signature {
+        if force
+            || self.enable_f75_max != Some(opts.enable_f75_max)
+            || signature.is_none()
+            || signature != self.signature
+        {
             self.signature = signature;
+            self.enable_f75_max = Some(opts.enable_f75_max);
             self.unsupported_warnings = unsupported_warnings(
                 &aula_protocol::transport::list_all().unwrap_or_default(),
                 opts.enable_f75_max,
