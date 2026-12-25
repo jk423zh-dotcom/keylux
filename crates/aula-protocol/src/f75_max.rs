@@ -727,6 +727,7 @@ impl RgbDevice for F75Max {
             ));
         }
         self.live_started = false;
+        self.live_pace = 1;
         self.last_frame = None;
         Ok(())
     }
@@ -769,7 +770,6 @@ impl RgbDevice for F75Max {
             self.live_pace = (self.live_pace * 2).min(LIVE_MAX_PACE);
             return Err(error);
         }
-        self.live_pace = 1;
         self.last_stream = Some(frame_started);
         self.last_frame = Some(frame.clone());
         Ok(())
