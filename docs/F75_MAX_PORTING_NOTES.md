@@ -1,6 +1,6 @@
 # AULA F75 Max porting notes
 
-Status: initial protocol module and explicit USB-C write path added. There is still no app/UI integration and no hardware test has been run. The code has not yet been compiled in this environment.
+Status: wired USB-C protocol module, transport selection, common keyboard integration, and a default-off app opt-in are implemented. The code has not yet been compiled or hardware-tested.
 
 ## Hardware identity and Windows enumeration
 
@@ -62,18 +62,18 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 - Added unit tests for command bytes and padding, report-ID framing, table record offsets/trailer, invalid and duplicate LED indices, nine-page sequence length, acknowledgement parsing, live LED ordering, eight-page live frames, and live-clock packet bounds.
 - Added descriptor-specific HID collection opening. It matches the exact VID:PID plus Usage Page `0xff13` and Usage `0x01`, refuses zero or multiple matches, and sends no probe. This keeps the keyboard's `0xff68` screen collection separate.
 - Added an explicit `F75MaxUsb` handle with acknowledged nine-page per-key writes, a separate optional flash-save argument, and the vendor's volatile eight-page live-frame sender. Merely opening the handle does not change keyboard state; only explicit write methods send reports.
-- Registered `pub mod f75_max` in the protocol crate.
-- No app/UI integration has been added yet. Hardware writes have not been sent. Tests have not been run because this environment cannot reach GitHub to clone and build the workspace; no GitHub Actions run has been reported for these branch commits.
+- Added `F75Max` as its own `RgbDevice` backend, including an 80-key layout, 122 LED frame slots, a separate live LED order, pacing, and keepalive logic. The F75 Max is routed by exact VID:PID to this driver and never through the legacy `f75::F75` implementation.
+- Added a default-off `enable_f75_max` setting, a Keyboard settings checkbox, an engine toggle command, and CLI `--enable-f75-max` support. With the setting off, normal discovery excludes the F75 Max. Turning it on is an explicit opt-in: connection setup selects user-defined mode and saves that mode; static colour writes also save the colour table. Live frames are volatile and are not saved.
+- Added the F75 Max variant to the generic `Keyboard` abstraction; the existing effect engine and UI can now use the standard device interface.
+- Hardware writes have not been sent. Tests have not been run because this environment cannot reach GitHub to clone and build the workspace; no GitHub Actions run has been reported for these branch commits.
 
-## Required Rust integration work
+## Remaining work
 
-1. Add app-level device discovery and an explicit user-consent gate before any F75 Max writes.
-2. Identify the correct F75 Max vendor HID collection by descriptor/probe, not by MI number alone.
-3. Implement pure packet builders and parsers with unit tests before enabling hardware writes.
-4. Add an F75 Max-specific key/LED map and live-frame ordering.
-5. Add a distinct device enum variant and route discovery/opening to the F75 Max driver.
-6. Add an explicit opt-in hardware test path. Begin with one reversible static colour test; add animation only after static writes and timing are verified.
-7. Run formatting, unit tests, and Windows build checks before producing an installer.
+1. Compile, format, and run the full workspace unit-test suite, plus Windows CI. These checks have not been run from this environment.
+2. Review the F75 Max key/LED table against hardware and verify static colours before exposing animation as production-ready.
+3. Perform an explicit, user-approved wired hardware test with a reversible colour pattern. Do not run this automatically.
+4. Verify the returned acknowledgements and real LED response. The keyboard has no known colour readback command, so visual inspection is required.
+5. Add the separate 2.4 GHz receiver only after its 32-byte output-report path is implemented and independently verified.
 
 ## References
 
