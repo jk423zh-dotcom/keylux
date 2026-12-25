@@ -93,6 +93,25 @@ pub fn save_report() -> Report {
     command(0xf0)
 }
 
+/// Build the mode-selection sequence. With `persist_to_flash = false`,
+/// the last report is APPLY and no flash-save command is included.
+pub fn user_defined_mode_write_reports(
+    brightness: u8,
+    persist_to_flash: bool,
+) -> Vec<Report> {
+    let mut reports = vec![
+        begin_report(),
+        select_lighting_report(),
+        user_defined_lighting_payload(brightness),
+        apply_report(),
+    ];
+    if persist_to_flash {
+        reports.push(save_report());
+    }
+    reports
+}
+
+
 /// Build the 576-byte indexed colour table. Each record is
 /// `[LED index, red, green, blue]` at offset `index * 4`; unused records
 /// remain zero. The final two bytes are the required AA 55 trailer.
@@ -210,17 +229,18 @@ impl F75MaxUsb {
     /// Select user-defined/per-key mode. The optional flash-save report is
     /// separate and is sent only when `persist_to_flash` is true.
     pub fn set_user_defined_mode(&self, brightness: u8, persist_to_flash: bool) -> Result<bool> {
-        self.send_checked(&begin_report(), ReplyKind::Ack, false, "begin lighting update")?;
-        self.send_checked(&select_lighting_report(), ReplyKind::Ack, false, "select lighting block")?;
-        self.send_only(&user_defined_lighting_payload(brightness))?;
+        let reports = user_defined_mode_write_reports(brightness, persist_to_flash);
+        self.send_checked(&reports[0], ReplyKind::Ack, false, "begin lighting update")?;
+        self.send_checked(&reports[1], ReplyKind::Ack, false, "select lighting block")?;
+        self.send_only(&reports[2])?;
         let applied = self.send_checked(
-            &apply_report(),
+            &reports[3],
             ReplyKind::Ack,
             true,
             "apply user-defined mode",
         )?;
         if persist_to_flash {
-            self.send_only(&save_report())?;
+            self.send_only(&reports[4])?;
         }
         Ok(applied)
     }
@@ -808,6 +828,21 @@ mod tests {
         assert!(clock.minute <= 59);
         assert!(clock.second <= 59);
         assert!(clock.weekday <= 6);
+    }
+
+    #[test]
+    fn live_mode_sequence_never_saves_flash_but_static_mode_sequence_does() {
+        let volatile = user_defined_mode_write_reports(5, false);
+        assert_eq!(volatile.len(), 4);
+        assert_eq!(&volatile[0][..2], &[0x04, 0x18]);
+        assert_eq!(&volatile[1][..2], &[0x04, 0x13]);
+        assert_eq!(volatile[2][0], USER_DEFINED_MODE);
+        assert_eq!(&volatile[3][..2], &[0x04, 0x02]);
+        assert!(!volatile.iter().any(|report| report[1] == 0xf0));
+
+        let persistent = user_defined_mode_write_reports(5, true);
+        assert_eq!(persistent.len(), 5);
+        assert_eq!(&persistent[4][..2], &[0x04, 0xf0]);
     }
 
     #[test]
