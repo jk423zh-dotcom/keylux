@@ -445,11 +445,10 @@ fn live_frame_transfer_ms(pace: u32) -> u64 {
 }
 
 fn effective_frame_period_ms(min_gap: std::time::Duration, pace: u32) -> u64 {
-    min_gap
+    let min_gap_ms = min_gap
         .as_millis()
-        .min(u128::from(u64::MAX)) as u64
-        .max(live_frame_transfer_ms(pace))
-        .max(1)
+        .min(u128::from(u64::MAX)) as u64;
+    min_gap_ms.max(live_frame_transfer_ms(pace)).max(1)
 }
 
 fn should_send_flash_save(persist_to_flash: bool, apply_acknowledged: bool) -> bool {
