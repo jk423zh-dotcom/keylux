@@ -2,15 +2,17 @@
 //!
 //! This is deliberately separate from `f75`: the F75 Max uses VID:PID
 //! `0c45:800a`, 64-byte unnumbered HID reports, and a different command set.
-//! These builders are pure; they do not open a device or send reports.
+//! Packet builders are pure and unit-testable. The explicit USB driver selects
+//! only the descriptor-matched lighting collection; merely discovering or
+//! opening it does not send reports.
 //!
 //! Wire details are based on the public Aula-Control F75 Max protocol
-//! implementation. Hardware-specific command execution is not enabled here.
+//! implementation.
 
 use crate::color::Rgb;
 use crate::device::{DeviceCandidate, DeviceId, Frame, KeyPos, Link, RgbDevice};
 use crate::transport::ScanOptions;
-use crate::Result;
+use crate::{Error, Result};
 
 pub const VENDOR_ID: u16 = 0x0c45;
 pub const PRODUCT_ID: u16 = 0x800a;
@@ -709,7 +711,7 @@ pub fn f75_max_layout() -> Vec<KeyPos> {
         vec![
             ("ctrlleft", 91, 1.25), ("winleft", 92, 1.25), ("altleft", 93, 1.25),
             ("space", 94, 6.25), ("altright", 95, 1.25), ("fn", 96, 1.25),
-            ("left", 99, 1.0), ("down", 100, 1.0), ("right", 102, 1.0),
+            ("_", 0, 0.5), ("left", 99, 1.0), ("down", 100, 1.0), ("right", 102, 1.0),
         ],
     ];
 
@@ -717,13 +719,15 @@ pub fn f75_max_layout() -> Vec<KeyPos> {
     for (row, keys) in rows.iter().enumerate() {
         let mut x = 0.0_f32;
         for (name, led, width) in keys {
-            layout.push(KeyPos {
-                name: (*name).to_string(),
-                row: row as u8,
-                x,
-                w: *width,
-                led: usize::from(*led),
-            });
+            if *led != 0 {
+                layout.push(KeyPos {
+                    name: (*name).to_string(),
+                    row: row as u8,
+                    x,
+                    w: *width,
+                    led: usize::from(*led),
+                });
+            }
             x += *width;
         }
     }
@@ -733,6 +737,37 @@ pub fn f75_max_layout() -> Vec<KeyPos> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f75_max_layout_has_eighty_unique_keys_with_correct_nav_gap() {
+        let layout = f75_max_layout();
+        assert_eq!(layout.len(), 80);
+        let mut leds: Vec<_> = layout.iter().map(|key| key.led).collect();
+        leds.sort_unstable();
+        leds.dedup();
+        assert_eq!(leds.len(), layout.len());
+        let left = layout.iter().find(|key| key.name == "left").unwrap();
+        let fn_key = layout.iter().find(|key| key.name == "fn").unwrap();
+        assert!((left.x - (fn_key.x + fn_key.w + 0.5)).abs() < 0.001);
+        assert_eq!(layout.iter().map(|key| key.led).max(), Some(121));
+    }
+
+    #[test]
+    fn f75_max_discovery_is_disabled_by_default_without_touching_hid() {
+        assert!(F75Max::discover(&ScanOptions::default()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn current_live_clock_is_in_valid_ranges() {
+        let clock = LiveClock::now_utc();
+        assert!(clock.year_since_2000 <= 255);
+        assert!((1..=12).contains(&clock.month));
+        assert!((1..=31).contains(&clock.day));
+        assert!(clock.hour <= 23);
+        assert!(clock.minute <= 59);
+        assert!(clock.second <= 59);
+        assert!(clock.weekday <= 6);
+    }
 
     #[test]
     fn user_defined_mode_payload_has_brightness_and_trailer() {
