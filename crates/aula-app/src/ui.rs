@@ -394,7 +394,7 @@ impl App {
                          Live effects use the separate volatile frame path and leave normal lighting settings untouched. \
                          An explicit static-colour save writes the mode and colour table to flash. \
                          The keyboard has no lighting readback, so previous custom settings cannot be restored automatically. \
-                         Turning support off stops updates; the keyboard may keep showing the last live frame until its lighting mode is changed or it is power-cycled. \
+                         Turning support off stops Keylux updates; the last live frame may remain until another lighting command is sent. \
                          The 2.4 GHz receiver is not supported.",
                     );
                 if enabled.changed() {
