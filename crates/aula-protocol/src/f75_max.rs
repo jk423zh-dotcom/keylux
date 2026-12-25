@@ -555,7 +555,6 @@ pub struct F75Max {
     io: F75MaxUsb,
     layout: Vec<KeyPos>,
     name: String,
-    mode_set: bool,
     mode_persisted: bool,
     live_started: bool,
     last_frame: Option<Frame>,
@@ -589,7 +588,6 @@ impl F75Max {
             io,
             layout: f75_max_layout(),
             name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
-            mode_set: false,
             mode_persisted: false,
             live_started: false,
             last_frame: None,
@@ -650,18 +648,13 @@ impl RgbDevice for F75Max {
     }
 
     fn ensure_per_key_mode(&mut self) -> Result<bool> {
-        if self.mode_set {
-            return Ok(false);
-        }
-        // F75 Max does not expose a readback command for its lighting mode.
-        // Select user-defined mode once for this connection, without saving
-        // it. The streaming path must not make a persistent lighting change.
-        self.io.set_user_defined_mode(5, false)?;
-        self.mode_set = true;
-        self.mode_persisted = false;
-        self.live_started = false;
-        self.last_frame = None;
-        Ok(true)
+        // The F75 Max has a separate volatile live-frame protocol (04 20).
+        // Unlike static per-key colours, it does not require switching the
+        // keyboard's normal lighting mode or touching its stored colour table.
+        // This hook is called automatically by the generic engine on connect,
+        // so keep it read/write-free. set_static() performs the explicit
+        // persistent user-defined mode change when the user saves a still.
+        Ok(false)
     }
 
     fn set_static(&mut self, frame: &Frame) -> Result<()> {
@@ -674,7 +667,6 @@ impl RgbDevice for F75Max {
         }
         if !self.mode_persisted {
             let _ = self.io.set_user_defined_mode(5, true)?;
-            self.mode_set = true;
             self.mode_persisted = true;
         }
         let _ = self.io.set_key_colours(&self.frame_colours(frame), true)?;
@@ -690,9 +682,6 @@ impl RgbDevice for F75Max {
                 frame.len(),
                 self.led_count()
             )));
-        }
-        if !self.mode_set {
-            self.ensure_per_key_mode()?;
         }
         if self.last_frame.as_ref() == Some(frame)
             && self
@@ -855,6 +844,27 @@ mod tests {
             F75Max::open_candidate(&other_candidate),
             Err(Error::UnsupportedHardware(_))
         ));
+    }
+
+    #[test]
+    fn generic_mode_setup_is_a_no_op_for_volatile_f75_max_live_frames() {
+        // The generic engine calls this during connection setup. It must not
+        // issue 04 13 / 04 F0 reports: live frames use the separate 04 20 path.
+        let source = include_str!("f75_max.rs");
+        let impl_start = source
+            .find("impl RgbDevice for F75Max")
+            .expect("F75 Max RgbDevice implementation");
+        let setup_start = source[impl_start..]
+            .find("fn ensure_per_key_mode")
+            .map(|offset| impl_start + offset)
+            .expect("ensure_per_key_mode implementation");
+        let setup_end = source[setup_start..]
+            .find("\n    fn set_static")
+            .map(|offset| setup_start + offset)
+            .expect("set_static follows ensure_per_key_mode");
+        let setup = &source[setup_start..setup_end];
+        assert!(setup.contains("Ok(false)"));
+        assert!(!setup.contains("self.io."));
     }
 
     #[test]
