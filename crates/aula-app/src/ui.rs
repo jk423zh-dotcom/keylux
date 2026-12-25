@@ -44,6 +44,8 @@ pub struct App {
     /// know to hand control back to the effect engine when that stops.
     live_active: bool,
     last_device_target: Option<String>,
+    /// A pending F75 Max flash save, held until the user confirms the warning.
+    pending_f75_max_save: Option<(String, aula_protocol::Frame)>,
 
     settings: Settings,
     /// `None` when the tray could not be created. Everything that hides the
@@ -151,6 +153,7 @@ impl App {
             startup_error,
             live_active: false,
             last_device_target: None,
+            pending_f75_max_save: None,
 
             settings,
             tray,
@@ -258,6 +261,58 @@ impl App {
                 CloseAction::Ask => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                     self.confirm_close = true;
+                }
+            }
+        }
+    }
+
+    /// Require a separate, explicit confirmation before a static F75 Max
+    /// frame is written to non-volatile keyboard memory.
+    fn f75_max_save_dialog(&mut self, ctx: &egui::Context, active_target: Option<&str>) {
+        let Some((target, _)) = self.pending_f75_max_save.as_ref() else {
+            return;
+        };
+        if active_target != Some(target.as_str()) {
+            // Never apply a pending frame to a newly selected or disconnected device.
+            self.pending_f75_max_save = None;
+            return;
+        }
+
+        let mut decision: Option<bool> = None;
+        egui::Window::new("Save lighting permanently?")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.label("This will write the F75 Max user-defined lighting mode and per-key colours to keyboard flash memory.");
+                ui.add_space(4.0);
+                theme::muted(
+                    ui,
+                    "The keyboard does not provide lighting readback. Keylux cannot restore your previous custom lighting if you change your mind.",
+                );
+                ui.add_space(4.0);
+                theme::muted(
+                    ui,
+                    "Live effects do not need this save; they use a separate temporary frame path.",
+                );
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Save permanently").clicked() {
+                        decision = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        decision = Some(false);
+                    }
+                });
+            });
+
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            decision = Some(false);
+        }
+        if let Some(confirmed) = decision {
+            if let Some((target, frame)) = self.pending_f75_max_save.take() {
+                if confirmed && active_target == Some(target.as_str()) {
+                    self.engine.send(Cmd::WriteToNvram { target, frame });
                 }
             }
         }
@@ -1033,6 +1088,7 @@ impl eframe::App for App {
         };
         self.window_lifecycle(ctx, running, &status_line);
         self.close_dialog(ctx, running);
+        self.f75_max_save_dialog(ctx, target.as_deref());
 
         // First frame, or the engine changed selection (e.g. after a rescan).
         if self.selected == usize::MAX || self.selection_revision != selection_revision {
@@ -1449,7 +1505,18 @@ impl eframe::App for App {
                         ed.frame_requested = false;
                         let f = ed.preview_frame(ed.comp.leds, &layout);
                         if let DeviceStatus::Connected { id, .. } = &status {
-                            self.engine.send(Cmd::WriteToNvram { target: id.clone(), frame: f });
+                            if id == "0c45:800a" {
+                                // A pending confirmation is bound to this exact device
+                                // identity and discarded if the connection changes.
+                                if self.pending_f75_max_save.is_none() {
+                                    self.pending_f75_max_save = Some((id.clone(), f));
+                                }
+                            } else {
+                                self.engine.send(Cmd::WriteToNvram {
+                                    target: id.clone(),
+                                    frame: f,
+                                });
+                            }
                         }
                     }
 
