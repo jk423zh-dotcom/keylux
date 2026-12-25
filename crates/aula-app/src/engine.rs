@@ -46,6 +46,9 @@ pub enum Cmd {
     ScanDevices {
         deep: bool,
     },
+    /// Enable/disable the experimental wired F75 Max backend. Enabling is an
+    /// explicit user opt-in to lighting-mode and RGB writes on that device.
+    SetF75MaxEnabled(bool),
     Shutdown,
     WriteToNvram {
         target: String,
@@ -172,6 +175,7 @@ struct WorkerConfig {
     effects_dir: std::path::PathBuf,
     pinned: Option<String>,
     allow: Vec<DeviceId>,
+    enable_f75_max: bool,
     endpoint: Result<Option<std::net::SocketAddr>, String>,
     app_lighting: AppLighting,
     calibrations: std::collections::BTreeMap<String, crate::calibration::Calibration>,
@@ -183,6 +187,7 @@ impl Engine {
         effects_dir: std::path::PathBuf,
         pinned: Option<String>,
         allow: Vec<DeviceId>,
+        enable_f75_max: bool,
         endpoint: Result<Option<std::net::SocketAddr>, String>,
         app_lighting: AppLighting,
         calibrations: std::collections::BTreeMap<String, crate::calibration::Calibration>,
@@ -204,6 +209,7 @@ impl Engine {
                         effects_dir,
                         pinned,
                         allow,
+                        enable_f75_max,
                         endpoint,
                         app_lighting,
                         calibrations,
@@ -253,6 +259,7 @@ fn run(
         effects_dir,
         mut pinned,
         allow,
+        enable_f75_max,
         mut endpoint,
         mut app_lighting,
         mut calibrations,
@@ -292,6 +299,7 @@ fn run(
 
     let mut opts = ScanOptions {
         allow,
+        enable_f75_max,
         ..Default::default()
     };
     let mut discovery_cache = backend::DiscoveryCache::default();
@@ -377,6 +385,15 @@ fn run(
                     ui_changed |= s.pinned != pinned;
                     s.pinned = pinned.clone();
                 }
+                Ok(Cmd::SetF75MaxEnabled(enabled)) => {
+                    if opts.enable_f75_max != enabled {
+                        opts.enable_f75_max = enabled;
+                        device = None;
+                        live_preview = None;
+                        needs_scan = true;
+                        last_open_attempt = None;
+                    }
+                }
                 Ok(Cmd::ConfigureOpenRgb(value)) => {
                     endpoint = value;
                     device = None;
@@ -391,6 +408,7 @@ fn run(
                         allow: opts.allow.clone(),
                         deep,
                         include_non_keyboards: false,
+                        enable_f75_max: opts.enable_f75_max,
                     };
                     // Runs on this thread, not the UI thread: a deep scan opens
                     // handles and can take a noticeable moment.
