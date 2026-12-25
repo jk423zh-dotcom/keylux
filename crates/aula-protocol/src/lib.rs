@@ -59,6 +59,7 @@ pub mod transport;
 pub use color::{ChannelOrder, Rgb};
 pub use device::{DeviceId, Frame, KeyPos, Link, ParseDeviceIdError, RgbDevice};
 pub use f75::F75;
+pub use f75_max::F75Max;
 pub use keyboard::Keyboard;
 pub use transport::{Choice, Confidence, DeviceCandidate, ScanOptions};
 
