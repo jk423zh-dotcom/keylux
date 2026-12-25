@@ -51,6 +51,7 @@ pub mod compatibility;
 pub mod device;
 pub mod dongle;
 pub mod f75;
+pub mod f75_max;
 pub mod keyboard;
 pub mod openrgb;
 pub mod transport;
