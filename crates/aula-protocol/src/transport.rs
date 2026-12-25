@@ -767,6 +767,19 @@ mod tests {
             crate::dongle::Dongle::open_candidate(&max_candidate),
             Err(Error::UnsupportedHardware(_))
         ));
+
+        // The Max receiver has its own SONiX 32-byte protocol and must not be
+        // mistaken for Keylux's older F75 receiver.
+        let max_receiver = crate::compatibility::F75_MAX_DONGLE;
+        assert!(matches!(
+            Transport::open(max_receiver.vid, max_receiver.pid, 0, 32),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        let receiver_candidate = candidate(max_receiver, Link::Dongle, true);
+        assert!(matches!(
+            crate::dongle::Dongle::open_candidate(&receiver_candidate),
+            Err(Error::UnsupportedHardware(_))
+        ));
     }
 
     #[test]
