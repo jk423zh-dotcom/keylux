@@ -296,7 +296,7 @@ impl App {
                 ui.add_space(4.0);
                 theme::muted(
                     ui,
-                    "The keyboard does not provide lighting readback or acknowledge the flash-save command. Keylux can confirm the apply steps and that it sent the save command, but it cannot verify stored data or restore your previous custom lighting.",
+                    "The keyboard does not provide lighting readback or acknowledge the flash-save commands. Keylux can confirm both apply steps and that it sent the two save commands, but it cannot verify stored data or restore your previous custom lighting.",
                 );
                 ui.add_space(4.0);
                 theme::muted(
