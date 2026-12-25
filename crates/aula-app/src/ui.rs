@@ -336,7 +336,7 @@ impl App {
                     )
                     .on_hover_text(
                         "Off by default. Enabling this allows Keylux to control the wired F75 Max. \
-                         Live effects select user-defined mode without saving it. \
+                         Live effects use the separate volatile frame path and leave normal lighting settings untouched. \
                          An explicit static-colour save writes the mode and colour table to flash. \
                          The keyboard has no lighting readback, so previous custom settings cannot be restored automatically. \
                          Turning support off stops updates but does not roll back keyboard settings. \
@@ -348,7 +348,7 @@ impl App {
                 }
                 theme::muted(
                     ui,
-                    "This opt-in is remembered in settings. Static saves are persistent; live effects are not saved to flash.",
+                    "This opt-in is remembered in settings. Live frames do not change stored lighting; static saves are persistent.",
                 );
                 self.device_picker_ui(ui);
                 ui.separator();
