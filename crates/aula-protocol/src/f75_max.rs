@@ -293,7 +293,6 @@ impl F75MaxUsb {
     /// fields. This writes reports but never saves them to flash.
     pub fn start_live(&self, clock: LiveClock) -> Result<()> {
         for report in live_begin_reports(clock) {
-            std::thread::sleep(std::time::Duration::from_millis(7));
             self.io.send(&hidapi_feature_buffer(&report))?;
             std::thread::sleep(std::time::Duration::from_millis(7));
             // Live initialisation replies are not protocol acknowledgements.
@@ -307,7 +306,6 @@ impl F75MaxUsb {
     /// it must never be confused with the 9-page persistent colour table.
     pub fn stream_live_frame(&self, frame: &[u8; LIVE_FRAME_LEN]) -> Result<()> {
         let command = select_live_frame_report();
-        std::thread::sleep(std::time::Duration::from_millis(7));
         self.io.send(&hidapi_feature_buffer(&command))?;
         std::thread::sleep(std::time::Duration::from_millis(7));
         let _ = self.io.receive();
