@@ -569,7 +569,6 @@ pub struct F75Max {
     io: F75MaxUsb,
     layout: Vec<KeyPos>,
     name: String,
-    mode_persisted: bool,
     live_started: bool,
     last_frame: Option<Frame>,
     last_stream: Option<std::time::Instant>,
@@ -608,7 +607,6 @@ impl F75Max {
             io,
             layout: f75_max_layout(),
             name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
-            mode_persisted: false,
             live_started: false,
             last_frame: None,
             last_stream: None,
@@ -697,7 +695,6 @@ impl RgbDevice for F75Max {
                 "static colours were not confirmed and saved; the keyboard returned an unconfirmed apply response".into(),
             ));
         }
-        self.mode_persisted = true;
         self.live_started = false;
         self.last_frame = None;
         Ok(())
