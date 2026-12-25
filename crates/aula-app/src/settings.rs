@@ -61,6 +61,9 @@ pub struct Settings {
     /// runs. Remembering it here means normal startup finds it again without
     /// ever probing unrecognised hardware on a timer.
     pub known_devices: Vec<String>,
+    /// Explicit opt-in for the wired SONiX AULA F75 Max driver. Off by default:
+    /// when enabled, Keylux may change the keyboard's lighting mode and send RGB reports.
+    pub enable_f75_max: bool,
     /// Enable cross-brand control through a separately running OpenRGB server.
     pub openrgb_enabled: bool,
     /// A numeric socket address avoids blocking DNS on the render worker.
@@ -82,6 +85,7 @@ impl Default for Settings {
             max_fps: aula_protocol::f75::protocol::MAX_FPS,
             device: None,
             known_devices: Vec::new(),
+            enable_f75_max: false,
             openrgb_enabled: true,
             openrgb_endpoint: aula_protocol::openrgb::DEFAULT_ENDPOINT.into(),
             app_lighting: crate::profiles::AppLighting::default(),
