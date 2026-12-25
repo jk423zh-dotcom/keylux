@@ -52,10 +52,10 @@ pub enum Cmd {
     Shutdown,
     WriteToNvram {
         target: String,
-        /// Optional HID path captured when the user requested the save.
-        /// This prevents a delayed command reaching a replacement device
-        /// with the same VID:PID after a disconnect/replug.
-        expected_path: Option<String>,
+        /// Exact HID path captured when the user requested the save. This
+        /// prevents a delayed command reaching a replacement device with the
+        /// same VID:PID after a disconnect/replug.
+        expected_path: String,
         frame: Frame,
     },
 }
@@ -453,11 +453,7 @@ fn run(
                             "The selected keyboard changed; try again on the intended keyboard"
                                 .into(),
                         ),
-                        Some(kb)
-                            if expected_path
-                                .as_deref()
-                                .is_some_and(|path| kb.hid_path() != path) =>
-                        {
+                        Some(kb) if kb.hid_path() != expected_path => {
                             Err(
                                 "The keyboard connection changed; the pending frame was not sent"
                                     .into(),
