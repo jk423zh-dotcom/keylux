@@ -7,6 +7,11 @@
 //! Wire details are based on the public Aula-Control F75 Max protocol
 //! implementation. Hardware-specific command execution is not enabled here.
 
+use crate::color::Rgb;
+use crate::device::{DeviceCandidate, DeviceId, Frame, KeyPos, Link, RgbDevice};
+use crate::transport::ScanOptions;
+use crate::Result;
+
 pub const VENDOR_ID: u16 = 0x0c45;
 pub const PRODUCT_ID: u16 = 0x800a;
 pub const REPORT_LEN: usize = 64;
@@ -389,6 +394,44 @@ pub fn build_live_frame(
     Ok(frame)
 }
 
+impl LiveClock {
+    /// Current UTC time, converted without adding a platform-specific clock
+    /// dependency. The F75 Max stores a wall-clock value; this driver uses UTC
+    /// consistently because a portable local-time API is not available here.
+    pub fn now_utc() -> Self {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let days = seconds / 86_400;
+        let day_seconds = seconds % 86_400;
+
+        // Gregorian civil date from days since 1970-01-01 (UTC).
+        let z = days as i64 + 719_468;
+        let era = z / 146_097;
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let mut year = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = mp + if mp < 10 { 3 } else { -9 };
+        year += i64::from(month <= 2);
+
+        Self {
+            year_since_2000: year.saturating_sub(2000).clamp(0, 255) as u16,
+            month: month as u8,
+            day: day as u8,
+            hour: (day_seconds / 3_600) as u8,
+            minute: ((day_seconds % 3_600) / 60) as u8,
+            second: (day_seconds % 60) as u8,
+            weekday: ((days + 4) % 7) as u8,
+        }
+    }
+}
+
 /// Clock information used by the vendor's live-stream initialisation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LiveClock {
@@ -445,6 +488,246 @@ pub fn live_frame_pages(frame: &[u8; LIVE_FRAME_LEN]) -> [Report; LIVE_PAGE_COUN
         report.copy_from_slice(&frame[start..start + REPORT_LEN]);
         report
     })
+}
+
+
+/// Native F75 Max implementation of Keylux's generic RGB-device interface.
+///
+/// Discovery is opt-in through `ScanOptions::enable_f75_max`. Opening this
+/// type is not sufficient to write; the app only reaches the driver after the
+/// user enables F75 Max support. The first mode selection is intentionally a
+/// one-time setup action, not part of every animation frame.
+pub struct F75Max {
+    io: F75MaxUsb,
+    layout: Vec<KeyPos>,
+    name: String,
+    mode_set: bool,
+    live_started: bool,
+    last_frame: Option<Frame>,
+    last_stream: Option<std::time::Instant>,
+    min_gap: std::time::Duration,
+}
+
+impl F75Max {
+    pub const MODEL: &'static str = "AULA F75 Max";
+    pub const LED_COUNT: usize = 122;
+    pub const MAX_FPS: u32 = 20;
+    pub const MIN_FRAME_GAP_MS: u64 = 50;
+    pub const KEEPALIVE_MS: u64 = 500;
+
+    /// Descriptor-only scan. It does not open the interface or write reports.
+    pub fn discover(opts: &ScanOptions) -> Result<Vec<DeviceCandidate>> {
+        if !opts.enable_f75_max {
+            return Ok(Vec::new());
+        }
+        crate::transport::discover_usage_collections(
+            DeviceId::new(VENDOR_ID, PRODUCT_ID),
+            USAGE_PAGE,
+            USAGE,
+            Self::MODEL,
+            Link::Wired,
+        )
+    }
+
+    pub fn open() -> Result<Self> {
+        Ok(Self {
+            io: F75MaxUsb::open()?,
+            layout: f75_max_layout(),
+            name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
+            mode_set: false,
+            live_started: false,
+            last_frame: None,
+            last_stream: None,
+            min_gap: std::time::Duration::from_millis(Self::MIN_FRAME_GAP_MS),
+        })
+    }
+
+    pub fn open_candidate(candidate: &DeviceCandidate) -> Result<Self> {
+        if candidate.id != DeviceId::new(VENDOR_ID, PRODUCT_ID) {
+            return Err(Error::UnsupportedHardware(
+                "candidate is not the wired AULA F75 Max (0c45:800a)",
+            ));
+        }
+        Self::open()
+    }
+
+    pub fn id(&self) -> DeviceId {
+        DeviceId::new(VENDOR_ID, PRODUCT_ID)
+    }
+
+    pub fn link(&self) -> Link {
+        Link::Wired
+    }
+
+    pub fn hid_path(&self) -> &str {
+        self.io.hid_path()
+    }
+
+    fn frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
+        self.layout
+            .iter()
+            .map(|key| {
+                let Rgb { r, g, b } = frame.get(key.led);
+                (key.led as u8, [r, g, b])
+            })
+            .collect()
+    }
+
+    fn respect_frame_gap(&self) {
+        if let Some(last) = self.last_stream {
+            let elapsed = last.elapsed();
+            if elapsed < self.min_gap {
+                std::thread::sleep(self.min_gap - elapsed);
+            }
+        }
+    }
+}
+
+impl RgbDevice for F75Max {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn led_count(&self) -> usize {
+        Self::LED_COUNT
+    }
+
+    fn layout(&self) -> &[KeyPos] {
+        &self.layout
+    }
+
+    fn max_fps(&self) -> u32 {
+        (1_000 / self.min_gap.as_millis().max(1) as u64) as u32
+    }
+
+    fn ensure_per_key_mode(&mut self) -> Result<bool> {
+        if self.mode_set {
+            return Ok(false);
+        }
+        // F75 Max does not expose a readback command for its lighting mode.
+        // Select and save the user-defined mode once after the user opted in.
+        self.io.set_user_defined_mode(5, true)?;
+        self.mode_set = true;
+        self.live_started = false;
+        self.last_frame = None;
+        Ok(true)
+    }
+
+    fn set_static(&mut self, frame: &Frame) -> Result<()> {
+        if frame.len() != self.led_count() {
+            return Err(Error::F75MaxProtocol(format!(
+                "frame has {} LEDs; F75 Max expects {}",
+                frame.len(),
+                self.led_count()
+            )));
+        }
+        if !self.mode_set {
+            self.ensure_per_key_mode()?;
+        }
+        let _ = self.io.set_key_colours(&self.frame_colours(frame), true)?;
+        self.live_started = false;
+        self.last_frame = None;
+        Ok(())
+    }
+
+    fn stream(&mut self, frame: &Frame) -> Result<()> {
+        if frame.len() != self.led_count() {
+            return Err(Error::F75MaxProtocol(format!(
+                "frame has {} LEDs; F75 Max expects {}",
+                frame.len(),
+                self.led_count()
+            )));
+        }
+        if !self.mode_set {
+            self.ensure_per_key_mode()?;
+        }
+        if self.last_frame.as_ref() == Some(frame)
+            && self
+                .last_stream
+                .map(|last| last.elapsed().as_millis() < Self::KEEPALIVE_MS as u128)
+                .unwrap_or(false)
+        {
+            return Ok(());
+        }
+
+        self.respect_frame_gap();
+        if !self.live_started {
+            self.io.start_live(LiveClock::now_utc())?;
+            self.live_started = true;
+        }
+        let live = build_live_frame(&self.frame_colours(frame))
+            .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
+        self.io.stream_live_frame(&live)?;
+        self.last_stream = Some(std::time::Instant::now());
+        self.last_frame = Some(frame.clone());
+        Ok(())
+    }
+
+    fn set_max_fps(&mut self, fps: u32) {
+        let fps = fps.clamp(1, Self::MAX_FPS);
+        self.min_gap = std::time::Duration::from_millis(
+            (1_000 / u64::from(fps)).max(Self::MIN_FRAME_GAP_MS),
+        );
+    }
+}
+
+/// Geometry and LED indices from the vendor's F75 Max key layout. The two
+/// non-key LEDs (97 and 98) are kept in the live-frame protocol but do not
+/// have keyboard positions in the UI.
+pub fn f75_max_layout() -> Vec<KeyPos> {
+    let rows: Vec<Vec<(&str, u8, f32)>> = vec![
+        vec![
+            ("esc", 1, 1.0), ("f1", 2, 1.0), ("f2", 3, 1.0), ("f3", 4, 1.0),
+            ("f4", 5, 1.0), ("f5", 6, 1.0), ("f6", 7, 1.0), ("f7", 8, 1.0),
+            ("f8", 9, 1.0), ("f9", 10, 1.0), ("f10", 11, 1.0), ("f11", 12, 1.0),
+            ("f12", 13, 1.0),
+        ],
+        vec![
+            ("grave", 19, 1.0), ("1", 20, 1.0), ("2", 21, 1.0), ("3", 22, 1.0),
+            ("4", 23, 1.0), ("5", 24, 1.0), ("6", 25, 1.0), ("7", 26, 1.0),
+            ("8", 27, 1.0), ("9", 28, 1.0), ("0", 29, 1.0), ("minus", 30, 1.0),
+            ("equal", 31, 1.0), ("backspace", 103, 2.0), ("delete", 119, 1.0),
+        ],
+        vec![
+            ("tab", 37, 1.5), ("q", 38, 1.0), ("w", 39, 1.0), ("e", 40, 1.0),
+            ("r", 41, 1.0), ("t", 42, 1.0), ("y", 43, 1.0), ("u", 44, 1.0),
+            ("i", 45, 1.0), ("o", 46, 1.0), ("p", 47, 1.0), ("bracketleft", 48, 1.0),
+            ("bracketright", 49, 1.0), ("backslash", 67, 1.5), ("pageup", 118, 1.0),
+        ],
+        vec![
+            ("capslock", 55, 1.75), ("a", 56, 1.0), ("s", 57, 1.0), ("d", 58, 1.0),
+            ("f", 59, 1.0), ("g", 60, 1.0), ("h", 61, 1.0), ("j", 62, 1.0),
+            ("k", 63, 1.0), ("l", 64, 1.0), ("semicolon", 65, 1.0), ("quote", 66, 1.0),
+            ("enter", 85, 2.25), ("pagedown", 121, 1.0),
+        ],
+        vec![
+            ("shiftleft", 73, 2.25), ("z", 74, 1.0), ("x", 75, 1.0), ("c", 76, 1.0),
+            ("v", 77, 1.0), ("b", 78, 1.0), ("n", 79, 1.0), ("m", 80, 1.0),
+            ("comma", 81, 1.0), ("period", 82, 1.0), ("slash", 83, 1.0),
+            ("shiftright", 84, 1.75), ("up", 101, 1.0), ("end", 120, 1.0),
+        ],
+        vec![
+            ("ctrlleft", 91, 1.25), ("winleft", 92, 1.25), ("altleft", 93, 1.25),
+            ("space", 94, 6.25), ("altright", 95, 1.25), ("fn", 96, 1.25),
+            ("left", 99, 1.0), ("down", 100, 1.0), ("right", 102, 1.0),
+        ],
+    ];
+
+    let mut layout = Vec::with_capacity(80);
+    for (row, keys) in rows.iter().enumerate() {
+        let mut x = 0.0_f32;
+        for (name, led, width) in keys {
+            layout.push(KeyPos {
+                name: (*name).to_string(),
+                row: row as u8,
+                x,
+                w: *width,
+                led: usize::from(*led),
+            });
+            x += *width;
+        }
+    }
+    layout
 }
 
 #[cfg(test)]
