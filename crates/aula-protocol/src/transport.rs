@@ -750,6 +750,23 @@ mod tests {
             crate::F75::open_candidate(&c, crate::ChannelOrder::Rgb),
             Err(Error::UnsupportedHardware(_))
         ));
+
+        // The F75 Max ID must never use the legacy 520-byte F75 or receiver path,
+        // even if it appears in the remembered-device allow-list.
+        let max = crate::compatibility::F75_MAX_WIRED;
+        assert!(matches!(
+            Transport::open(max.vid, max.pid, 6, 520),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        let max_candidate = candidate(max, Link::Wired, true);
+        assert!(matches!(
+            crate::F75::open_candidate(&max_candidate, crate::ChannelOrder::Rgb),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        assert!(matches!(
+            crate::dongle::Dongle::open_candidate(&max_candidate),
+            Err(Error::UnsupportedHardware(_))
+        ));
     }
 
     #[test]
