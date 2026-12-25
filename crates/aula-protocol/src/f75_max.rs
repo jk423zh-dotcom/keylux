@@ -15,9 +15,17 @@ pub const KEY_TABLE_PAGES: usize = 9;
 pub const TRAILER: [u8; 2] = [0xaa, 0x55];
 pub const USER_DEFINED_MODE: u8 = 0x80;
 
-/// One 64-byte HID report payload. The HID report ID is implicit (zero) and
-/// is supplied separately by the OS HID API; it is not part of this array.
+/// One 64-byte report payload as defined by the F75 Max protocol reference.
+/// The report ID is implicit (zero), so it is not part of this array.
 pub type Report = [u8; REPORT_LEN];
+
+/// Add the zero report-ID prefix required by hidapi's feature-report API.
+/// The resulting 65-byte buffer represents one 64-byte unnumbered HID report.
+pub fn hidapi_feature_buffer(payload: &Report) -> [u8; REPORT_LEN + 1] {
+    let mut buffer = [0; REPORT_LEN + 1];
+    buffer[1..].copy_from_slice(payload);
+    buffer
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BuildError {
@@ -120,6 +128,15 @@ mod tests {
 
         assert_eq!(&apply_report()[..2], &[0x04, 0x02]);
         assert_eq!(&save_report()[..2], &[0x04, 0xf0]);
+    }
+
+    #[test]
+    fn hidapi_buffer_has_zero_report_id_prefix() {
+        let payload = begin_report();
+        let buffer = hidapi_feature_buffer(&payload);
+        assert_eq!(buffer.len(), 65);
+        assert_eq!(buffer[0], 0);
+        assert_eq!(&buffer[1..3], &[0x04, 0x18]);
     }
 
     #[test]
