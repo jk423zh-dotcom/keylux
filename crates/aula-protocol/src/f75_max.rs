@@ -780,6 +780,16 @@ mod tests {
     #[test]
     fn f75_max_discovery_is_disabled_by_default_without_touching_hid() {
         assert!(F75Max::discover(&ScanOptions::default()).unwrap().is_empty());
+
+        let mut opts = ScanOptions::default();
+        opts.allow.extend([
+            crate::compatibility::F75_MAX_WIRED,
+            crate::compatibility::F75_MAX_DONGLE,
+        ]);
+        assert!(
+            F75Max::discover(&opts).unwrap().is_empty(),
+            "remembered IDs must not bypass the explicit F75 Max opt-in"
+        );
     }
 
     #[test]
