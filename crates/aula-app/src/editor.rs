@@ -668,9 +668,9 @@ fn top_bar(ui: &mut egui::Ui, ed: &mut Editor, anim_dir: &std::path::Path, can_s
         });
     });
     if ed.frame_requested {
-        theme::muted(ui, "Saving frame to keyboard…");
+        theme::muted(ui, "Sending frame save command…");
     } else if matches!(ed.nvram_result, Some(Ok(()))) {
-        ui.colored_label(pal.success, "Frame saved to keyboard");
+        ui.colored_label(pal.success, "Frame save command sent");
     }
     if let Some(Err(message)) = &ed.nvram_result {
         ui.colored_label(pal.danger, format!("Could not save frame: {message}"));
