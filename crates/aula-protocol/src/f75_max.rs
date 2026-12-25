@@ -342,14 +342,12 @@ impl F75MaxUsb {
         self.io.send(&hidapi_feature_buffer(payload))?;
 
         let deadline = Instant::now() + Duration::from_millis(ACK_TIMEOUT_MS);
-        let mut last_reply = None;
-        let mut saw_reply = false;
+        let mut last_reply: Option<Vec<u8>> = None;
         loop {
             std::thread::sleep(Duration::from_millis(ACK_POLL_MS));
             match self.io.receive() {
                 Ok(raw) => {
                     if let Some(reply) = normalize_feature_reply(&raw) {
-                        saw_reply = true;
                         let matches = match kind {
                             ReplyKind::Ack => acknowledgement_matches(payload, reply),
                             ReplyKind::Echo => reply == &payload[..],
@@ -358,19 +356,23 @@ impl F75MaxUsb {
                             return Ok(true);
                         }
                         last_reply = Some(reply.to_vec());
+                    } else {
+                        last_reply = None;
                     }
                 }
                 Err(_) => {
                     // The vendor client retries GET_FEATURE until its bounded
                     // acknowledgement window expires; transient read failures
-                    // are handled the same way here.
+                    // are handled the same way here. Its final failed read is
+                    // still a link failure, even for a soft apply acknowledgement.
+                    last_reply = None;
                 }
             }
             if Instant::now() >= deadline {
-                // The reference client treats a missing GET_FEATURE response
-                // as a broken link even for the soft apply step. Only an actual
-                // but non-accepting reply is reported as unconfirmed.
-                if soft && saw_reply {
+                // The reference client treats a missing final GET_FEATURE
+                // response as a broken link even for soft apply. Only a
+                // structurally valid but non-accepting reply is unconfirmed.
+                if soft && last_reply.is_some() {
                     return Ok(false);
                 }
                 let detail = last_reply
