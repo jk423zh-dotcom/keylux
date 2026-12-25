@@ -269,7 +269,7 @@ impl F75MaxUsb {
             true,
             "apply key colours",
         )?;
-        if persist_to_flash && applied {
+        if should_send_flash_save(persist_to_flash, applied) {
             self.send_only(&save_report())?;
         }
         Ok(applied)
@@ -295,7 +295,7 @@ impl F75MaxUsb {
         let colours_ack = self.set_key_colours(colours, persist_to_flash)?;
         Ok(ApplyResult {
             apply_acknowledged: mode_ack && colours_ack,
-            save_report_sent: persist_to_flash && mode_ack && colours_ack,
+            save_report_sent: all_flash_saves_sent(persist_to_flash, mode_ack, colours_ack),
         })
     }
 
@@ -437,6 +437,15 @@ fn live_delay_ms(base_ms: u64, pace: u32) -> u64 {
 
 fn should_send_flash_save(persist_to_flash: bool, apply_acknowledged: bool) -> bool {
     persist_to_flash && apply_acknowledged
+}
+
+fn all_flash_saves_sent(
+    persist_to_flash: bool,
+    mode_apply_acknowledged: bool,
+    colours_apply_acknowledged: bool,
+) -> bool {
+    should_send_flash_save(persist_to_flash, mode_apply_acknowledged)
+        && should_send_flash_save(persist_to_flash, colours_apply_acknowledged)
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -1084,10 +1093,11 @@ mod tests {
     }
 
     #[test]
-    fn flash_save_is_gated_on_both_apply_acknowledgements_and_user_intent() {
-        assert!(!should_send_flash_save(false, true));
-        assert!(!should_send_flash_save(true, false));
-        assert!(should_send_flash_save(true, true));
+    fn flash_saves_require_explicit_intent_and_both_block_acknowledgements() {
+        assert!(!all_flash_saves_sent(false, true, true));
+        assert!(!all_flash_saves_sent(true, false, true));
+        assert!(!all_flash_saves_sent(true, true, false));
+        assert!(all_flash_saves_sent(true, true, true));
     }
 
     #[test]
