@@ -110,12 +110,21 @@ impl DiscoveryCache {
     }
 }
 
-fn unsupported_warnings(collections: &[aula_protocol::transport::CollectionInfo]) -> Vec<String> {
+fn unsupported_warnings(
+    collections: &[aula_protocol::transport::CollectionInfo],
+    enable_f75_max: bool,
+) -> Vec<String> {
     let mut warnings = Vec::new();
     for collection in collections {
         // F75 Max has its own native driver; its ID is marked incompatible
         // only with the legacy F75/receiver transports.
         if collection.id == aula_protocol::compatibility::F75_MAX_WIRED {
+            if !enable_f75_max {
+                let warning = "AULA F75 Max (0c45:800a) detected but disabled. Enable native AULA F75 Max support in Keyboard settings to use its wired USB-C lighting driver.";
+                if !warnings.iter().any(|w| w == warning) {
+                    warnings.push(warning.to_string());
+                }
+            }
             continue;
         }
         if let Some(reason) = aula_protocol::compatibility::unsupported_reason(collection.id) {
@@ -299,13 +308,35 @@ mod tests {
             manufacturer: String::new(),
             release_number: 0x0111,
         };
-        let warnings = unsupported_warnings(&[c.clone(), c.clone()]);
+        let warnings = unsupported_warnings(&[c.clone(), c.clone()], false);
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("1a2c:9407"));
         assert!(warnings[0].contains("not yet supported"));
         c.id = aula_protocol::f75::protocol::WIRED;
-        assert!(unsupported_warnings(&[c]).is_empty());
-        assert!(unsupported_warnings(&[]).is_empty());
+        assert!(unsupported_warnings(&[c.clone()], false).is_empty());
+        assert!(unsupported_warnings(&[], false).is_empty());
+    }
+
+    #[test]
+    fn f75_max_warning_is_shown_only_when_opt_in_is_disabled() {
+        use aula_protocol::transport::CollectionInfo;
+        let c = CollectionInfo {
+            id: aula_protocol::compatibility::F75_MAX_WIRED,
+            path: String::new(),
+            usage_page: aula_protocol::f75_max::USAGE_PAGE,
+            usage: aula_protocol::f75_max::USAGE,
+            interface: 3,
+            product: "AULA F75Max".into(),
+            manufacturer: "SONiX".into(),
+            release_number: 0x0108,
+        };
+        let disabled = unsupported_warnings(&[c.clone()], false);
+        assert_eq!(disabled.len(), 1);
+        assert!(disabled[0].contains("detected but disabled"));
+        assert!(disabled[0].contains("Keyboard settings"));
+
+        let enabled = unsupported_warnings(&[c], true);
+        assert!(enabled.is_empty());
     }
 
     #[test]
