@@ -339,7 +339,7 @@ impl App {
                          Live effects use the separate volatile frame path and leave normal lighting settings untouched. \
                          An explicit static-colour save writes the mode and colour table to flash. \
                          The keyboard has no lighting readback, so previous custom settings cannot be restored automatically. \
-                         Turning support off stops updates but does not roll back keyboard settings. \
+                         Turning support off stops updates; the keyboard may keep showing the last live frame until its lighting mode is changed or it is power-cycled. \
                          The 2.4 GHz receiver is not supported.",
                     );
                 if enabled.changed() {
@@ -1430,6 +1430,16 @@ impl eframe::App for App {
                         self.engine.shared.lock().unwrap().last_nvram_result.take()
                     {
                         ed.nvram_result = Some(result);
+                    }
+                    let is_f75_max = matches!(
+                        &status,
+                        DeviceStatus::Connected { id, .. } if id == "0c45:800a"
+                    );
+                    if is_f75_max && can_save && matching_size {
+                        ui.colored_label(
+                            pal.warning,
+                            "F75 Max static save: writes user-defined mode and key colours to flash. Previous custom lighting cannot be read back or restored automatically.",
+                        );
                     }
                     editor::show(ui, ed, &layout, &anim_dir, can_save && matching_size, can_stream);
                     if ed.playing {
