@@ -206,7 +206,7 @@ impl F75MaxUsb {
     /// its VID/PID and descriptor, so stale paths fail closed.
     pub fn open_candidate(candidate: &DeviceCandidate) -> Result<Self> {
         let id = DeviceId::new(VENDOR_ID, PRODUCT_ID);
-        if candidate.id != id {
+        if candidate.id != id || candidate.link != Link::Wired {
             return Err(Error::UnsupportedHardware(
                 "candidate is not the wired AULA F75 Max (0c45:800a)",
             ));
