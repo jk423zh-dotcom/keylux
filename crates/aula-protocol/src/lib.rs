@@ -107,7 +107,7 @@ pub enum Error {
          receiver (05ac:024f) is a separate protocol and is not yet supported. \
          For older AULA receivers, scan for them — in Keylux, Keyboard ▸ Scan \
          for receivers; from the CLI, `cargo run --example smoke -- scan --deep`. \
-         Bluetooth does not expose this interface.
+         Bluetooth does not expose this interface."
     )]
     NotFound { searched: usize },
 
