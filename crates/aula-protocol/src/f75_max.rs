@@ -13,6 +13,14 @@ pub const REPORT_LEN: usize = 64;
 pub const KEY_TABLE_LEN: usize = 9 * REPORT_LEN;
 pub const KEY_TABLE_PAGES: usize = 9;
 pub const TRAILER: [u8; 2] = [0xaa, 0x55];
+pub const USAGE_PAGE: u16 = 0xff13;
+pub const USAGE: u16 = 0x0001;
+pub const HIDAPI_BUFFER_LEN: usize = REPORT_LEN + 1;
+pub const REPORT_GAP_MS: u64 = 35;
+pub const ACK_TIMEOUT_MS: u64 = 1_500;
+pub const ACK_POLL_MS: u64 = 35;
+pub const LIVE_PAGE_COUNT: usize = 8;
+pub const LIVE_FRAME_LEN: usize = LIVE_PAGE_COUNT * REPORT_LEN;
 pub const USER_DEFINED_MODE: u8 = 0x80;
 
 /// One 64-byte report payload as defined by the F75 Max protocol reference.
@@ -54,6 +62,22 @@ pub fn select_key_colours_report() -> Report {
 
 pub fn apply_report() -> Report {
     command(0x02)
+}
+
+/// Select the lighting block for a user-defined-mode update.
+pub fn select_lighting_report() -> Report {
+    let mut report = command(0x13);
+    report[8] = 1;
+    report
+}
+
+/// Build the raw lighting payload that selects per-key/user-defined mode.
+pub fn user_defined_lighting_payload(brightness: u8) -> Report {
+    let mut report = [0; REPORT_LEN];
+    report[0] = USER_DEFINED_MODE;
+    report[9] = brightness.clamp(1, 5);
+    report[14..16].copy_from_slice(&TRAILER);
+    report
 }
 
 /// Save the last applied settings to flash. This is intentionally exposed as
@@ -109,6 +133,232 @@ pub fn key_colour_write_reports(
     reports.extend(key_colour_pages(&table));
     reports.push(apply_report());
     Ok(reports)
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApplyResult {
+    /// Whether the keyboard returned the documented accepted acknowledgement
+    /// for the final apply command. The vendor client treats a missing apply
+    /// acknowledgement as soft/unconfirmed because the device may be busy.
+    pub apply_acknowledged: bool,
+    /// Whether flash persistence was requested and its save report was sent.
+    /// This does not mean the save was read back or independently verified.
+    pub saved_to_flash: bool,
+}
+
+/// USB-C connection to the wired F75 Max RGB collection.
+///
+/// Opening this connection selects the descriptor Usage Page 0xff13 / Usage
+/// 0x01 collection directly and sends no probe. All writes are explicit method
+/// calls; discovery alone never changes keyboard state.
+pub struct F75MaxUsb {
+    io: crate::transport::Transport,
+}
+
+#[derive(Clone, Copy)]
+enum ReplyKind {
+    Ack,
+    Echo,
+}
+
+impl F75MaxUsb {
+    /// Open the F75 Max lighting collection only. The screen (0xff68) and any
+    /// keyboard/system collections are not considered.
+    pub fn open() -> Result<Self> {
+        let io = crate::transport::Transport::open_usage_collection(
+            crate::DeviceId::new(VENDOR_ID, PRODUCT_ID),
+            USAGE_PAGE,
+            USAGE,
+            0,
+            HIDAPI_BUFFER_LEN,
+        )?;
+        Ok(Self { io })
+    }
+
+    pub fn hid_path(&self) -> &str {
+        &self.io.path
+    }
+
+    /// Apply a complete indexed per-key colour table over USB-C.
+    ///
+    /// The operation is intentionally not automatic on open. It switches the
+    /// lighting block to user-defined mode, sends the nine table pages, and
+    /// applies them. Flash writes are opt-in through `persist_to_flash`.
+    /// A successful acknowledgement only confirms protocol acceptance, not
+    /// optical readback of the LEDs (the keyboard exposes no known colour read).
+    pub fn set_per_key_colours(
+        &self,
+        colours: &[(u8, [u8; 3])],
+        persist_to_flash: bool,
+    ) -> Result<ApplyResult> {
+        let table_reports = key_colour_write_reports(colours)
+            .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
+
+        // Match the vendor sequence: begin, select lighting block, raw
+        // user-defined settings payload, apply, optional save.
+        self.send_checked(&begin_report(), ReplyKind::Ack, false, "begin lighting update")?;
+        self.send_checked(&select_lighting_report(), ReplyKind::Ack, false, "select lighting block")?;
+        self.send_only(&user_defined_lighting_payload(5))?;
+        let mode_apply_ack = self.send_checked(
+            &apply_report(),
+            ReplyKind::Ack,
+            true,
+            "apply user-defined mode",
+        )?;
+        if persist_to_flash {
+            self.send_only(&save_report())?;
+        }
+
+        // The colour table is a distinct transaction. Each data page must be
+        // echoed exactly before the next page is sent.
+        self.send_checked(&table_reports[0], ReplyKind::Ack, false, "begin key-colour update")?;
+        self.send_checked(&table_reports[1], ReplyKind::Ack, false, "select key-colour block")?;
+        for (page, report) in table_reports[2..2 + KEY_TABLE_PAGES].iter().enumerate() {
+            let name = format!("key-colour page {}/{}", page + 1, KEY_TABLE_PAGES);
+            self.send_checked(report, ReplyKind::Echo, false, &name)?;
+        }
+        let colours_apply_ack = self.send_checked(
+            &apply_report(),
+            ReplyKind::Ack,
+            true,
+            "apply key colours",
+        )?;
+        if persist_to_flash {
+            self.send_only(&save_report())?;
+        }
+
+        Ok(ApplyResult {
+            apply_acknowledged: mode_apply_ack && colours_apply_ack,
+            saved_to_flash: persist_to_flash,
+        })
+    }
+
+    fn send_only(&self, payload: &Report) -> Result<()> {
+        std::thread::sleep(std::time::Duration::from_millis(REPORT_GAP_MS));
+        self.io.send(&hidapi_feature_buffer(payload))?;
+        std::thread::sleep(std::time::Duration::from_millis(REPORT_GAP_MS));
+        Ok(())
+    }
+
+    fn send_checked(
+        &self,
+        payload: &Report,
+        kind: ReplyKind,
+        soft: bool,
+        step_name: &str,
+    ) -> Result<bool> {
+        use std::time::{Duration, Instant};
+        std::thread::sleep(Duration::from_millis(REPORT_GAP_MS));
+        self.io.send(&hidapi_feature_buffer(payload))?;
+
+        let deadline = Instant::now() + Duration::from_millis(ACK_TIMEOUT_MS);
+        let mut last_reply = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(ACK_POLL_MS));
+            match self.io.receive() {
+                Ok(raw) => {
+                    if let Some(reply) = normalize_feature_reply(&raw) {
+                        let matches = match kind {
+                            ReplyKind::Ack => acknowledgement_matches(payload, reply),
+                            ReplyKind::Echo => reply == payload,
+                        };
+                        if matches {
+                            return Ok(true);
+                        }
+                        last_reply = Some(reply.to_vec());
+                    }
+                }
+                Err(_) => {
+                    // The vendor client retries GET_FEATURE until its bounded
+                    // acknowledgement window expires; transient read failures
+                    // are handled the same way here.
+                }
+            }
+            if Instant::now() >= deadline {
+                if soft {
+                    return Ok(false);
+                }
+                let detail = last_reply
+                    .map(|bytes| format!("last reply: {}", hex_bytes(&bytes)))
+                    .unwrap_or_else(|| "no readable reply".to_string());
+                return Err(Error::F75MaxProtocol(format!(
+                    "timed out waiting for {step_name} ({detail})"
+                )));
+            }
+        }
+    }
+}
+
+/// Normalize hidapi's report-ID-prefixed buffer to the 64-byte payload. Some
+/// platform HID stacks may already return the payload without the ID.
+pub fn normalize_feature_reply(raw: &[u8]) -> Option<&[u8]> {
+    match raw.len() {
+        REPORT_LEN => Some(raw),
+        HIDAPI_BUFFER_LEN if raw.first() == Some(&0) => Some(&raw[1..]),
+        _ => None,
+    }
+}
+
+/// The documented command acknowledgement has the same opcode as the sent
+/// command and byte 3 set to 0x01. Both slices are 64-byte payloads.
+pub fn acknowledgement_matches(sent: &Report, reply: &[u8]) -> bool {
+    reply.len() == REPORT_LEN && reply[1] == sent[1] && reply[3] == 0x01
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    bytes.iter().take(12).map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+/// Vendor-documented live LED order (82 lights). It is deliberately not sorted
+/// by index: two non-key lights and the left/down/right arrows are appended.
+pub const LIVE_LED_ORDER: [u8; 82] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+    19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 103, 119,
+    37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 67, 118,
+    55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 85, 121,
+    73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 101, 120,
+    91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 102,
+];
+
+/// Build one live-animation frame (8 x 64 bytes) in the vendor's ordering.
+/// Unknown/non-live LED indices are rejected instead of silently discarded.
+pub fn build_live_frame(
+    colours: &[(u8, [u8; 3])],
+) -> Result<[u8; LIVE_FRAME_LEN], BuildError> {
+    let mut frame = [0; LIVE_FRAME_LEN];
+    let mut seen = [false; 256];
+    for &(led, rgb) in colours {
+        if !LIVE_LED_ORDER.contains(&led) {
+            return Err(BuildError::LedOutOfRange(led));
+        }
+        if seen[usize::from(led)] {
+            return Err(BuildError::DuplicateLed(led));
+        }
+        seen[usize::from(led)] = true;
+    }
+    for (slot, led) in LIVE_LED_ORDER.iter().copied().enumerate() {
+        let rgb = colours.iter().find(|(index, _)| *index == led).map(|(_, rgb)| *rgb).unwrap_or([0; 3]);
+        let offset = slot * 4;
+        frame[offset..offset + 4].copy_from_slice(&[led, rgb[0], rgb[1], rgb[2]]);
+    }
+    Ok(frame)
+}
+
+pub fn select_live_frame_report() -> Report {
+    let mut report = command(0x20);
+    report[8] = LIVE_PAGE_COUNT as u8;
+    report
+}
+
+/// Split a 512-byte live frame into the eight data reports.
+pub fn live_frame_pages(frame: &[u8; LIVE_FRAME_LEN]) -> [Report; LIVE_PAGE_COUNT] {
+    std::array::from_fn(|page| {
+        let mut report = [0; REPORT_LEN];
+        let start = page * REPORT_LEN;
+        report.copy_from_slice(&frame[start..start + REPORT_LEN]);
+        report
+    })
 }
 
 #[cfg(test)]
