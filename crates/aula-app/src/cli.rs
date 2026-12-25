@@ -29,12 +29,12 @@ pub fn run() -> anyhow::Result<()> {
     }
     if matches!(name, "help" | "--help" | "-h") {
         println!("keylux diagnose [--device VID:PID] [--output FILE]\n  Enumerate HID metadata only; no device handles or protocol commands.\n");
-        println!("keylux devices [--openrgb IP:PORT | --native]\nkeylux keyboards\nkeylux list\nkeylux <effect> [seconds] [--device SELECTOR | --keyboard NAME] [--openrgb IP:PORT | --native] [--fps N] [--param value ...]\n\nUse devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n--keyboard matches one exact device name and rejects duplicates.\n--native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\nWith no selector, the saved GUI selection is used, then automatic selection (AULA preferred).");
+        println!("keylux devices [--openrgb IP:PORT | --native] [--enable-f75-max]\nkeylux keyboards\nkeylux list\nkeylux <effect> [seconds] [--device SELECTOR | --keyboard NAME] [--openrgb IP:PORT | --native] [--enable-f75-max] [--fps N] [--param value ...]\n\nUse devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n--keyboard matches one exact device name and rejects duplicates.\n--native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\n--enable-f75-max opts in to the wired F75 Max driver, which can change and save lighting settings.\nWith no selector, the saved GUI selection is used, then automatic selection (AULA preferred).");
         return Ok(());
     }
     if name == "keyboards" {
         println!("Reported variant: AULA F75 Wired 1a2c:9407 (lighting unsupported; see docs/F75-WIRED.md)");
-        println!("Native: AULA F75 (wired and receiver)\nOpenRGB targets (USB; upstream Direct support, physical testing still required):");
+        println!("Native: AULA F75 (wired and receiver); AULA F75 Max (wired USB-C only, explicit opt-in)\nOpenRGB targets (USB; upstream Direct support, physical testing still required):");
         for model in aula_protocol::openrgb::catalog::MODELS {
             println!("  {}  [{}]", model.name, model.usb_ids);
         }
@@ -349,7 +349,7 @@ fn apply_cli_overrides(args: &[String], meta: &aula_effects::EffectMeta, params:
             i += 1;
             continue;
         };
-        if key == "native" {
+        if matches!(key, "native" | "enable-f75-max") {
             i += 1;
             continue;
         }
