@@ -661,8 +661,12 @@ impl RgbDevice for F75Max {
         }
         let live = build_live_frame(&self.frame_colours(frame))
             .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
+        // Pace frame starts, not frame ends: the 8-page transfer itself takes
+        // roughly 50 ms at the vendor's documented delays. Measuring from the
+        // end and sleeping another 50 ms would halve the actual frame rate.
+        let frame_started = std::time::Instant::now();
         self.io.stream_live_frame(&live)?;
-        self.last_stream = Some(std::time::Instant::now());
+        self.last_stream = Some(frame_started);
         self.last_frame = Some(frame.clone());
         Ok(())
     }
