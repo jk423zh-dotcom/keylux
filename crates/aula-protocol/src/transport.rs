@@ -156,7 +156,7 @@ impl Transport {
         let matches: Vec<&DeviceInfo> = api
             .device_list()
             .filter(|info| {
-                info.path().to_string_lossy() == path
+                info.path().to_string_lossy().as_ref() == path
                     && descriptor_matches(
                         id_of(info),
                         info.usage_page(),
