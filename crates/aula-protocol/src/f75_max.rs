@@ -429,7 +429,11 @@ pub fn build_live_frame(
         seen[usize::from(led)] = true;
     }
     for (slot, led) in LIVE_LED_ORDER.iter().copied().enumerate() {
-        let rgb = colours.iter().find(|(index, _)| *index == led).map(|(_, rgb)| *rgb).unwrap_or([0; 3]);
+        let rgb = colours
+            .iter()
+            .find(|(index, _)| *index == led)
+            .map(|(_, rgb)| *rgb)
+            .unwrap_or([0; 3]);
         let offset = slot * 4;
         frame[offset..offset + 4].copy_from_slice(&[led, rgb[0], rgb[1], rgb[2]]);
     }
