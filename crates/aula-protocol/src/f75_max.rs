@@ -455,6 +455,10 @@ impl LiveClock {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
+        Self::from_unix_seconds(seconds)
+    }
+
+    fn from_unix_seconds(seconds: u64) -> Self {
         let days = seconds / 86_400;
         let day_seconds = seconds % 86_400;
 
@@ -873,6 +877,25 @@ mod tests {
         assert_eq!(colours.len(), 82);
         assert!(colours.contains(&(97, [12, 34, 56])));
         assert!(colours.contains(&(98, [12, 34, 56])));
+    }
+
+    #[test]
+    fn utc_clock_conversion_handles_epoch_and_leap_years() {
+        let epoch = LiveClock::from_unix_seconds(0);
+        assert_eq!(epoch.year_since_2000, 0);
+        assert_eq!((epoch.month, epoch.day, epoch.weekday), (1, 1, 4));
+
+        let y2k = LiveClock::from_unix_seconds(946_684_800);
+        assert_eq!(y2k.year_since_2000, 0);
+        assert_eq!((y2k.month, y2k.day, y2k.weekday), (1, 1, 6));
+
+        let leap_day = LiveClock::from_unix_seconds(1_709_164_800);
+        assert_eq!(leap_day.year_since_2000, 24);
+        assert_eq!((leap_day.month, leap_day.day, leap_day.weekday), (2, 29, 4));
+
+        let new_year = LiveClock::from_unix_seconds(1_704_067_200);
+        assert_eq!((new_year.year_since_2000, new_year.month, new_year.day), (24, 1, 1));
+        assert_eq!(new_year.weekday, 1);
     }
 
     #[test]
