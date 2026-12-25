@@ -288,7 +288,7 @@ impl F75MaxUsb {
             });
         }
         let colours_ack = self.set_key_colours(colours, false)?;
-        let save_report_sent = persist_to_flash && colours_ack;
+        let save_report_sent = should_send_flash_save(persist_to_flash, mode_ack, colours_ack);
         if save_report_sent {
             // Persist the mode and colour table together only after both
             // independent apply operations were acknowledged.
@@ -432,6 +432,14 @@ pub fn acknowledgement_matches(sent: &Report, reply: &[u8]) -> bool {
 
 fn live_delay_ms(base_ms: u64, pace: u32) -> u64 {
     base_ms.saturating_mul(u64::from(pace.clamp(1, LIVE_MAX_PACE)))
+}
+
+fn should_send_flash_save(
+    persist_to_flash: bool,
+    mode_apply_acknowledged: bool,
+    colours_apply_acknowledged: bool,
+) -> bool {
+    persist_to_flash && mode_apply_acknowledged && colours_apply_acknowledged
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -1076,6 +1084,14 @@ mod tests {
     fn acknowledgement_polling_matches_vendor_minimum_and_report_pacing() {
         assert_eq!(ACK_POLL_MS, 15);
         assert_eq!(REPORT_GAP_MS.max(ACK_POLL_MS), 35);
+    }
+
+    #[test]
+    fn flash_save_is_gated_on_both_apply_acknowledgements_and_user_intent() {
+        assert!(!should_send_flash_save(false, true, true));
+        assert!(!should_send_flash_save(true, false, true));
+        assert!(!should_send_flash_save(true, true, false));
+        assert!(should_send_flash_save(true, true, true));
     }
 
     #[test]
