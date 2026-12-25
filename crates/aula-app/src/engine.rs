@@ -52,6 +52,10 @@ pub enum Cmd {
     Shutdown,
     WriteToNvram {
         target: String,
+        /// Optional HID path captured when the user requested the save.
+        /// This prevents a delayed command reaching a replacement device
+        /// with the same VID:PID after a disconnect/replug.
+        expected_path: Option<String>,
         frame: Frame,
     },
 }
@@ -439,12 +443,26 @@ fn run(
                             .map(|_| frame)
                     });
                 }
-                Ok(Cmd::WriteToNvram { target, frame }) => {
+                Ok(Cmd::WriteToNvram {
+                    target,
+                    expected_path,
+                    frame,
+                }) => {
                     let result = match device.as_mut() {
                         Some(kb) if kb.id() != target => Err(
                             "The selected keyboard changed; try again on the intended keyboard"
                                 .into(),
                         ),
+                        Some(kb)
+                            if expected_path
+                                .as_deref()
+                                .is_some_and(|path| kb.hid_path() != path) =>
+                        {
+                            Err(
+                                "The keyboard connection changed; the pending frame was not sent"
+                                    .into(),
+                            )
+                        }
                         Some(kb) if frame.len() != kb.led_count() => {
                             Err("The frame belongs to a different keyboard layout".into())
                         }
