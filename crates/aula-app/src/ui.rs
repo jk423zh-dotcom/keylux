@@ -335,7 +335,10 @@ impl App {
                         "Enable native AULA F75 Max support",
                     )
                     .on_hover_text(
-                        "Off by default. Enabling this opts Keylux into the wired F75 Max protocol.                          Keylux will select user-defined lighting mode and send RGB reports;                          the mode and static colours may be saved in keyboard memory.                          The 2.4 GHz receiver is not included.",
+                        "Off by default. Enabling this opts Keylux into the wired F75 Max protocol. \
+                         Keylux will select user-defined lighting mode and send RGB reports; \
+                         the mode and static colours may be saved in keyboard memory. \
+                         The 2.4 GHz receiver is not included.",
                     );
                 if enabled.changed() {
                     self.settings.save();
