@@ -444,11 +444,14 @@ fn live_frame_transfer_ms(pace: u32) -> u64 {
         + live_delay_ms(7, pace)
 }
 
-fn effective_frame_period_ms(min_gap: std::time::Duration, pace: u32) -> u64 {
-    let min_gap_ms = min_gap
-        .as_millis()
-        .min(u128::from(u64::MAX)) as u64;
-    min_gap_ms.max(live_frame_transfer_ms(pace)).max(1)
+fn live_frame_period_ms(pace: u32) -> u64 {
+    live_frame_transfer_ms(pace)
+        .max(F75Max::MIN_FRAME_GAP_MS)
+        .max(1)
+}
+
+fn live_fps_ceiling(pace: u32) -> u32 {
+    (1_000 / live_frame_period_ms(pace)).max(1) as u32
 }
 
 fn should_send_flash_save(persist_to_flash: bool, apply_acknowledged: bool) -> bool {
@@ -719,7 +722,9 @@ impl RgbDevice for F75Max {
     }
 
     fn max_fps(&self) -> u32 {
-        (1_000 / effective_frame_period_ms(self.min_gap, self.live_pace)).max(1) as u32
+        // This is the current protocol/hardware ceiling, not the user's
+        // configured rate in min_gap. Adaptive backoff can lower it temporarily.
+        live_fps_ceiling(self.live_pace)
     }
 
     fn ensure_per_key_mode(&mut self) -> Result<bool> {
@@ -1120,15 +1125,14 @@ mod tests {
     }
 
     #[test]
-    fn reported_live_fps_ceiling_includes_adaptive_transfer_pacing() {
-        let min_gap = std::time::Duration::from_millis(50);
+    fn reported_live_fps_ceiling_includes_adaptive_transfer_pacing_not_user_settings() {
         assert_eq!(live_frame_transfer_ms(1), 44);
-        assert_eq!(effective_frame_period_ms(min_gap, 1), 50);
-        assert_eq!(effective_frame_period_ms(min_gap, 2), 88);
-        assert_eq!(effective_frame_period_ms(min_gap, 4), 176);
-        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 1), 20);
-        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 2), 11);
-        assert_eq!(1_000 / effective_frame_period_ms(min_gap, 4), 5);
+        assert_eq!(live_frame_period_ms(1), 50);
+        assert_eq!(live_frame_period_ms(2), 88);
+        assert_eq!(live_frame_period_ms(4), 176);
+        assert_eq!(live_fps_ceiling(1), 20);
+        assert_eq!(live_fps_ceiling(2), 11);
+        assert_eq!(live_fps_ceiling(4), 5);
     }
 
     #[test]
