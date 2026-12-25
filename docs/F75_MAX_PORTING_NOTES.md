@@ -1,6 +1,6 @@
 # AULA F75 Max porting notes
 
-Status: initial pure protocol module added; no device discovery, driver, UI integration, or hardware writes yet. The packet builders have not been compiled or hardware-tested in this environment.
+Status: initial protocol module and explicit USB-C write path added. There is still no app/UI integration and no hardware test has been run. The code has not yet been compiled in this environment.
 
 ## Hardware identity and Windows enumeration
 
@@ -59,13 +59,15 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 ## Implemented so far
 
 - Added `crates/aula-protocol/src/f75_max.rs` with separate F75 Max USB identity constants, 64-byte report payload type, zero report-ID framing helper for hidapi, begin/select/apply/save report builders, validated 576-byte per-key colour table construction, nine-page splitting, and a non-persistent static write-sequence builder.
-- Added unit tests for command bytes and padding, report-ID framing, table record offsets/trailer, invalid and duplicate LED indices, nine-page sequence length, and the deliberate omission of flash-save from the normal write sequence.
+- Added unit tests for command bytes and padding, report-ID framing, table record offsets/trailer, invalid and duplicate LED indices, nine-page sequence length, acknowledgement parsing, live LED ordering, eight-page live frames, and live-clock packet bounds.
+- Added descriptor-specific HID collection opening. It matches the exact VID:PID plus Usage Page `0xff13` and Usage `0x01`, refuses zero or multiple matches, and sends no probe. This keeps the keyboard's `0xff68` screen collection separate.
+- Added an explicit `F75MaxUsb` handle with acknowledged nine-page per-key writes, a separate optional flash-save argument, and the vendor's volatile eight-page live-frame sender. Merely opening the handle does not change keyboard state; only explicit write methods send reports.
 - Registered `pub mod f75_max` in the protocol crate.
-- No device discovery, driver, UI integration, or hardware writes have been added. Tests have not yet been run; GitHub Actions did not report a run for these commits.
+- No app/UI integration has been added yet. Hardware writes have not been sent. Tests have not been run because this environment cannot reach GitHub to clone and build the workspace; no GitHub Actions run has been reported for these branch commits.
 
 ## Required Rust integration work
 
-1. Add safe 64-byte feature-report transport and descriptor-aware F75 Max collection selection.
+1. Add app-level device discovery and an explicit user-consent gate before any F75 Max writes.
 2. Identify the correct F75 Max vendor HID collection by descriptor/probe, not by MI number alone.
 3. Implement pure packet builders and parsers with unit tests before enabling hardware writes.
 4. Add an F75 Max-specific key/LED map and live-frame ordering.
