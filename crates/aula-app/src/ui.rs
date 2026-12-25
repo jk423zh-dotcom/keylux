@@ -336,8 +336,8 @@ impl App {
                     )
                     .on_hover_text(
                         "Off by default. Enabling this opts Keylux into the wired F75 Max protocol. \
-                         Keylux will select user-defined lighting mode and send RGB reports; \
-                         the mode and static colour tables are saved in keyboard memory. \
+                         Keylux will select user-defined mode temporarily for live effects. \
+                         Only an explicit static-colour save writes lighting data to flash. \
                          The 2.4 GHz receiver is not included.",
                     );
                 if enabled.changed() {
@@ -346,7 +346,7 @@ impl App {
                 }
                 theme::muted(
                     ui,
-                    "This opt-in is remembered in settings. Leave it off to keep F75 Max out of device discovery.",
+                    "This opt-in is remembered in settings. Live mode is temporary; static saves write to flash.",
                 );
                 self.device_picker_ui(ui);
                 ui.separator();
