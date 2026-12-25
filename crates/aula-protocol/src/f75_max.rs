@@ -239,7 +239,7 @@ impl F75MaxUsb {
             true,
             "apply user-defined mode",
         )?;
-        if persist_to_flash && applied {
+        if should_send_flash_save(persist_to_flash, applied) {
             self.send_only(&reports[4])?;
         }
         Ok(applied)
@@ -281,23 +281,20 @@ impl F75MaxUsb {
         colours: &[(u8, [u8; 3])],
         persist_to_flash: bool,
     ) -> Result<ApplyResult> {
-        let mode_ack = self.set_user_defined_mode(5, false)?;
+        // The vendor saves these two configuration blocks separately:
+        // mode is applied and saved first, then the per-key table is applied
+        // and saved. Each flash command is sent only after its own apply ACK.
+        let mode_ack = self.set_user_defined_mode(5, persist_to_flash)?;
         if !mode_ack {
             return Ok(ApplyResult {
                 apply_acknowledged: false,
                 save_report_sent: false,
             });
         }
-        let colours_ack = self.set_key_colours(colours, false)?;
-        let save_report_sent = should_send_flash_save(persist_to_flash, mode_ack, colours_ack);
-        if save_report_sent {
-            // Persist the mode and colour table together only after both
-            // independent apply operations were acknowledged.
-            self.send_only(&save_report())?;
-        }
+        let colours_ack = self.set_key_colours(colours, persist_to_flash)?;
         Ok(ApplyResult {
             apply_acknowledged: mode_ack && colours_ack,
-            save_report_sent,
+            save_report_sent: persist_to_flash && mode_ack && colours_ack,
         })
     }
 
@@ -437,12 +434,8 @@ fn live_delay_ms(base_ms: u64, pace: u32) -> u64 {
     base_ms.saturating_mul(u64::from(pace.clamp(1, LIVE_MAX_PACE)))
 }
 
-fn should_send_flash_save(
-    persist_to_flash: bool,
-    mode_apply_acknowledged: bool,
-    colours_apply_acknowledged: bool,
-) -> bool {
-    persist_to_flash && mode_apply_acknowledged && colours_apply_acknowledged
+fn should_send_flash_save(persist_to_flash: bool, apply_acknowledged: bool) -> bool {
+    persist_to_flash && apply_acknowledged
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -1091,10 +1084,9 @@ mod tests {
 
     #[test]
     fn flash_save_is_gated_on_both_apply_acknowledgements_and_user_intent() {
-        assert!(!should_send_flash_save(false, true, true));
-        assert!(!should_send_flash_save(true, false, true));
-        assert!(!should_send_flash_save(true, true, false));
-        assert!(should_send_flash_save(true, true, true));
+        assert!(!should_send_flash_save(false, true));
+        assert!(!should_send_flash_save(true, false));
+        assert!(should_send_flash_save(true, true));
     }
 
     #[test]
