@@ -198,6 +198,7 @@ mod tests {
     fn calibration_is_backwards_compatible_and_keeps_devices_separate() {
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert!(old.calibrations.is_empty());
+        assert!(!old.enable_f75_max, "F75 Max support must remain opt-in for old settings files");
         let mut settings = old;
         let correction = crate::calibration::Calibration {
             red: 75,
@@ -225,6 +226,7 @@ mod tests {
             max_fps: 12,
             device: Some("3554:fa09".into()),
             known_devices: vec!["3554:fa09".into()],
+            enable_f75_max: true,
             color_theme: ColorTheme::Light,
             ..Default::default()
         };
@@ -238,6 +240,7 @@ mod tests {
         assert_eq!(back.pinned_device(), "3554:fa09".parse().ok());
         assert_eq!(back.allow_list().len(), 1);
         assert_eq!(back.color_theme, ColorTheme::Light);
+        assert!(back.enable_f75_max, "the explicit F75 Max opt-in must persist");
     }
 
     /// A settings file written by an older build must not wipe the user's
@@ -252,6 +255,7 @@ mod tests {
         // "automatic", not "pinned to nothing".
         assert_eq!(partial.device, None);
         assert!(partial.known_devices.is_empty());
+        assert!(!partial.enable_f75_max, "missing opt-in must default to disabled");
         assert_eq!(partial.color_theme, ColorTheme::Dark);
 
         assert!(serde_json::from_str::<Settings>("not json").is_err());
