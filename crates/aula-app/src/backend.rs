@@ -373,6 +373,11 @@ mod tests {
         assert_eq!(mismatch.len(), 1);
         assert!(mismatch[0].contains("expected HID collection"));
         assert!(mismatch[0].contains("No F75 Max commands will be sent"));
+
+        let duplicates = unsupported_warnings(&[c.clone(), c], true);
+        assert_eq!(duplicates.len(), 1);
+        assert!(duplicates[0].contains("Multiple wired AULA F75 Max devices"));
+        assert!(duplicates[0].contains("none were selected"));
     }
 
     #[test]
