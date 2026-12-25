@@ -44,7 +44,7 @@ pub fn hidapi_feature_buffer(payload: &Report) -> [u8; REPORT_LEN + 1] {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BuildError {
-    #[error("LED index {0} is outside the supported F75 Max LED map")]
+    #[error("LED index {0} is outside the valid F75 Max table or live-frame slots")]
     LedOutOfRange(u8),
     #[error("LED index {0} appears more than once")]
     DuplicateLed(u8),
@@ -111,7 +111,6 @@ pub fn user_defined_mode_write_reports(
     reports
 }
 
-
 /// Build the 576-byte indexed colour table. Each record is
 /// `[LED index, red, green, blue]` at offset `index * 4`; unused records
 /// remain zero. The final two bytes are the required AA 55 trailer.
@@ -160,7 +159,6 @@ pub fn key_colour_write_reports(
     reports.push(apply_report());
     Ok(reports)
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApplyResult {
@@ -521,7 +519,7 @@ pub fn live_clock_page(clock: LiveClock) -> Report {
 }
 
 /// The vendor's four reports to initialise a live stream. The clock represents
-/// local time supplied by the caller; this function does not read the system clock.
+/// the timestamp supplied by the caller; this function does not read the system clock.
 pub fn live_begin_reports(clock: LiveClock) -> [Report; 4] {
     let mut header = command(0x28);
     header[8] = 1;
@@ -549,8 +547,8 @@ pub fn live_frame_pages(frame: &[u8; LIVE_FRAME_LEN]) -> [Report; LIVE_PAGE_COUN
 ///
 /// Discovery is opt-in through `ScanOptions::enable_f75_max`. Opening this
 /// type is not sufficient to write; the app only reaches the driver after the
-/// user enables F75 Max support. The first mode selection is intentionally a
-/// one-time setup action, not part of every animation frame.
+/// user enables F75 Max support. Generic connection setup is write-free;
+/// animation uses the separate volatile live-frame protocol.
 pub struct F75Max {
     io: F75MaxUsb,
     layout: Vec<KeyPos>,
