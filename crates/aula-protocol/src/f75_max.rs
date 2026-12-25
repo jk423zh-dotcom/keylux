@@ -390,16 +390,17 @@ impl F75MaxUsb {
 /// platform HID stacks may already return the payload without the ID.
 pub fn normalize_feature_reply(raw: &[u8]) -> Option<&[u8]> {
     match raw.len() {
-        REPORT_LEN => Some(raw),
+        4..=REPORT_LEN => Some(raw),
         HIDAPI_BUFFER_LEN if raw.first() == Some(&0) => Some(&raw[1..]),
         _ => None,
     }
 }
 
 /// The documented command acknowledgement has the same opcode as the sent
-/// command and byte 3 set to 0x01. Both slices are 64-byte payloads.
+/// command and byte 3 set to 0x01. The reference driver accepts any reply long
+/// enough to contain byte 3; data-page echo checks still require all 64 bytes.
 pub fn acknowledgement_matches(sent: &Report, reply: &[u8]) -> bool {
-    reply.len() == REPORT_LEN && reply[1] == sent[1] && reply[3] == 0x01
+    reply.len() > 3 && reply[1] == sent[1] && reply[3] == 0x01
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -934,13 +935,23 @@ mod tests {
     }
 
     #[test]
+    fn acknowledgement_accepts_short_valid_hid_replies() {
+        let sent = select_lighting_report();
+        let short = [0x00, 0x13, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert!(acknowledgement_matches(&sent, &short));
+        assert!(!acknowledgement_matches(&sent, &short[..3]));
+    }
+
+    #[test]
     fn reply_normalizer_accepts_either_report_id_convention() {
         let payload = begin_report();
         assert_eq!(normalize_feature_reply(&payload).unwrap(), &payload);
         let wrapped = hidapi_feature_buffer(&payload);
         assert_eq!(normalize_feature_reply(&wrapped).unwrap(), &payload);
         assert!(normalize_feature_reply(&[0; REPORT_LEN + 1]).is_some());
-        assert!(normalize_feature_reply(&[0; REPORT_LEN - 1]).is_none());
+        assert!(normalize_feature_reply(&[0; 9]).is_some());
+        assert!(normalize_feature_reply(&[0; 3]).is_none());
+        assert!(normalize_feature_reply(&[0; REPORT_LEN - 1]).is_some());
     }
 
     #[test]
