@@ -572,13 +572,19 @@ impl F75Max {
         if !opts.enable_f75_max {
             return Ok(Vec::new());
         }
-        crate::transport::discover_usage_collections(
+        match crate::transport::discover_usage_collections(
             DeviceId::new(VENDOR_ID, PRODUCT_ID),
             USAGE_PAGE,
             USAGE,
             Self::MODEL,
             Link::Wired,
-        )
+        ) {
+            // The app's picker identifies native devices by VID:PID. Refuse
+            // ambiguous duplicate Max units here, but don't hide other native
+            // keyboards; backend::unsupported_warnings reports the reason.
+            Err(Error::AmbiguousHidCollection { .. }) => Ok(Vec::new()),
+            result => result,
+        }
     }
 
     fn with_io(io: F75MaxUsb) -> Self {
