@@ -45,7 +45,7 @@ pub struct App {
     live_active: bool,
     last_device_target: Option<String>,
     /// A pending F75 Max flash save, held until the user confirms the warning.
-    pending_f75_max_save: Option<(String, aula_protocol::Frame)>,
+    pending_f75_max_save: Option<(String, String, aula_protocol::Frame)>,
 
     settings: Settings,
     /// `None` when the tray could not be created. Everything that hides the
@@ -268,11 +268,15 @@ impl App {
 
     /// Require a separate, explicit confirmation before a static F75 Max
     /// frame is written to non-volatile keyboard memory.
-    fn f75_max_save_dialog(&mut self, ctx: &egui::Context, active_target: Option<&str>) {
-        let Some((target, _)) = self.pending_f75_max_save.as_ref() else {
+    fn f75_max_save_dialog(
+        &mut self,
+        ctx: &egui::Context,
+        active_device: Option<(&str, &str)>,
+    ) {
+        let Some((target, path, _)) = self.pending_f75_max_save.as_ref() else {
             return;
         };
-        if active_target != Some(target.as_str()) {
+        if active_device != Some((target.as_str(), path.as_str())) {
             // Never apply a pending frame to a newly selected or disconnected device.
             self.pending_f75_max_save = None;
             return;
@@ -310,9 +314,13 @@ impl App {
             decision = Some(false);
         }
         if let Some(confirmed) = decision {
-            if let Some((target, frame)) = self.pending_f75_max_save.take() {
-                if confirmed && active_target == Some(target.as_str()) {
-                    self.engine.send(Cmd::WriteToNvram { target, frame });
+            if let Some((target, path, frame)) = self.pending_f75_max_save.take() {
+                if confirmed && active_device == Some((target.as_str(), path.as_str())) {
+                    self.engine.send(Cmd::WriteToNvram {
+                        target,
+                        expected_path: Some(path),
+                        frame,
+                    });
                 }
             }
         }
@@ -1091,7 +1099,11 @@ impl eframe::App for App {
         };
         self.window_lifecycle(ctx, running, &status_line);
         self.close_dialog(ctx, running);
-        self.f75_max_save_dialog(ctx, target.as_deref());
+        let active_device = match &status {
+            DeviceStatus::Connected { id, path, .. } => Some((id.as_str(), path.as_str())),
+            _ => None,
+        };
+        self.f75_max_save_dialog(ctx, active_device);
 
         // First frame, or the engine changed selection (e.g. after a rescan).
         if self.selected == usize::MAX || self.selection_revision != selection_revision {
@@ -1507,16 +1519,18 @@ impl eframe::App for App {
                     if ed.frame_requested {
                         ed.frame_requested = false;
                         let f = ed.preview_frame(ed.comp.leds, &layout);
-                        if let DeviceStatus::Connected { id, .. } = &status {
+                        if let DeviceStatus::Connected { id, path, .. } = &status {
                             if id == "0c45:800a" {
-                                // A pending confirmation is bound to this exact device
-                                // identity and discarded if the connection changes.
+                                // The confirmation is bound to both the VID:PID
+                                // and the current HID path.
                                 if self.pending_f75_max_save.is_none() {
-                                    self.pending_f75_max_save = Some((id.clone(), f));
+                                    self.pending_f75_max_save =
+                                        Some((id.clone(), path.clone(), f));
                                 }
                             } else {
                                 self.engine.send(Cmd::WriteToNvram {
                                     target: id.clone(),
+                                    expected_path: Some(path.clone()),
                                     frame: f,
                                 });
                             }
