@@ -84,9 +84,12 @@ impl Transport {
         report_id: u8,
         packet_len: usize,
     ) -> Result<Self> {
-        if id != crate::compatibility::F75_MAX_WIRED {
+        if !is_f75_max_lighting_collection(id, usage_page, usage)
+            || report_id != 0
+            || packet_len != 65
+        {
             return Err(Error::UnsupportedHardware(
-                "descriptor-based HID opening is reserved for the wired AULA F75 Max",
+                "descriptor-based HID opening is reserved for the AULA F75 Max lighting collection (0c45:800a, 0xff13/0x01, report ID 0, 64-byte reports)",
             ));
         }
         let api = HidApi::new().map_err(Error::Hid)?;
@@ -392,9 +395,9 @@ pub(crate) fn discover_usage_collections(
     model: &'static str,
     link: Link,
 ) -> Result<Vec<DeviceCandidate>> {
-    if id != crate::compatibility::F75_MAX_WIRED {
+    if !is_f75_max_lighting_collection(id, usage_page, usage) {
         return Err(Error::UnsupportedHardware(
-            "descriptor-based HID discovery is reserved for the wired AULA F75 Max",
+            "descriptor-based HID discovery is reserved for the AULA F75 Max lighting collection (0c45:800a, 0xff13/0x01)",
         ));
     }
     let api = HidApi::new().map_err(Error::Hid)?;
@@ -726,6 +729,16 @@ fn descriptor_matches(
     actual_id == expected_id && actual_page == expected_page && actual_usage == expected_usage
 }
 
+fn is_f75_max_lighting_collection(
+    id: DeviceId,
+    usage_page: u16,
+    usage: u16,
+) -> bool {
+    id == crate::compatibility::F75_MAX_WIRED
+        && usage_page == 0xff13
+        && usage == 0x0001
+}
+
 fn id_of(d: &DeviceInfo) -> DeviceId {
     DeviceId::new(d.vendor_id(), d.product_id())
 }
@@ -757,6 +770,27 @@ impl CollectionInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptor_transport_rejects_the_screen_collection_and_wrong_framing() {
+        let id = crate::compatibility::F75_MAX_WIRED;
+        assert!(matches!(
+            Transport::open_usage_collection(id, 0xff68, 1, 0, 65),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        assert!(matches!(
+            Transport::open_usage_collection(id, 0xff13, 1, 1, 65),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        assert!(matches!(
+            Transport::open_usage_collection(id, 0xff13, 1, 0, 64),
+            Err(Error::UnsupportedHardware(_))
+        ));
+        assert!(matches!(
+            discover_usage_collections(id, 0xff68, 1, "F75 Max screen", Link::Wired),
+            Err(Error::UnsupportedHardware(_))
+        ));
+    }
 
     #[test]
     fn descriptor_transport_rejects_non_max_ids_before_enumerating_hid() {
