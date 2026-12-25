@@ -10,8 +10,8 @@
 //! implementation.
 
 use crate::color::Rgb;
-use crate::device::{DeviceCandidate, DeviceId, Frame, KeyPos, Link, RgbDevice};
-use crate::transport::ScanOptions;
+use crate::device::{DeviceId, Frame, KeyPos, Link, RgbDevice};
+use crate::transport::{DeviceCandidate, ScanOptions};
 use crate::{Error, Result};
 
 pub const VENDOR_ID: u16 = 0x0c45;
