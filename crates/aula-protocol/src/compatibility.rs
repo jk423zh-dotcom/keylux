@@ -1,4 +1,4 @@
-//! Reported hardware variants whose lighting protocol has not been verified.
+//! IDs that must be excluded from the legacy F75/receiver protocol families.
 use crate::DeviceId;
 
 /// Reported in issue #17; not confirmed to understand Sinowealth F75 commands.
@@ -7,6 +7,9 @@ pub const F75_WIRED_UNVERIFIED: DeviceId = DeviceId::new(0x1a2c, 0x9407);
 /// legacy wired F75 protocol or the F75 receiver protocol.
 pub const F75_MAX_WIRED: DeviceId = DeviceId::new(0x0c45, 0x800a);
 
+/// Why a USB ID must not be opened by the legacy F75 or receiver transports.
+/// The wired F75 Max is intentionally listed here even though it has its own
+/// dedicated driver, so old protocol discovery can never claim it accidentally.
 pub fn unsupported_reason(id: DeviceId) -> Option<&'static str> {
     if id == F75_WIRED_UNVERIFIED {
         Some(
