@@ -234,6 +234,42 @@ impl F75MaxUsb {
         })
     }
 
+    /// Start the vendor's live-frame mode with caller-supplied local clock
+    /// fields. This writes reports but never saves them to flash.
+    pub fn start_live(&self, clock: LiveClock) -> Result<()> {
+        for report in live_begin_reports(clock) {
+            std::thread::sleep(std::time::Duration::from_millis(7));
+            self.io.send(&hidapi_feature_buffer(&report))?;
+            std::thread::sleep(std::time::Duration::from_millis(7));
+            // Live initialisation replies are not protocol acknowledgements.
+            let _ = self.io.receive();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        Ok(())
+    }
+
+    /// Send one volatile live frame. The protocol has a separate 8-page path;
+    /// it must never be confused with the 9-page persistent colour table.
+    pub fn stream_live_frame(&self, frame: &[u8; LIVE_FRAME_LEN]) -> Result<()> {
+        let command = select_live_frame_report();
+        std::thread::sleep(std::time::Duration::from_millis(7));
+        self.io.send(&hidapi_feature_buffer(&command))?;
+        std::thread::sleep(std::time::Duration::from_millis(7));
+        let _ = self.io.receive();
+
+        for page in live_frame_pages(frame) {
+            self.io.send(&hidapi_feature_buffer(&page))?;
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(6));
+        let apply = apply_report();
+        self.io.send(&hidapi_feature_buffer(&apply))?;
+        std::thread::sleep(std::time::Duration::from_millis(7));
+        let _ = self.io.receive();
+        Ok(())
+    }
+
     fn send_only(&self, payload: &Report) -> Result<()> {
         std::thread::sleep(std::time::Duration::from_millis(REPORT_GAP_MS));
         self.io.send(&hidapi_feature_buffer(payload))?;
@@ -345,6 +381,48 @@ pub fn build_live_frame(
     Ok(frame)
 }
 
+/// Clock information used by the vendor's live-stream initialisation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LiveClock {
+    /// Calendar year minus 2000, clamped to the byte range by the builder.
+    pub year_since_2000: u16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    /// Sunday = 0, Saturday = 6.
+    pub weekday: u8,
+}
+
+/// Build the one-page clock payload used when the live stream is started.
+pub fn live_clock_page(clock: LiveClock) -> Report {
+    let mut report = [0; REPORT_LEN];
+    report[..11].copy_from_slice(&[
+        0x00,
+        0x01,
+        0x5a,
+        clock.year_since_2000.min(255) as u8,
+        clock.month.clamp(1, 12),
+        clock.day.clamp(1, 31),
+        clock.hour.min(23),
+        clock.minute.min(59),
+        clock.second.min(59),
+        0x00,
+        clock.weekday.min(6),
+    ]);
+    report[REPORT_LEN - 2..].copy_from_slice(&TRAILER);
+    report
+}
+
+/// The vendor's four reports to initialise a live stream. The clock represents
+/// local time supplied by the caller; this function does not read the system clock.
+pub fn live_begin_reports(clock: LiveClock) -> [Report; 4] {
+    let mut header = command(0x28);
+    header[8] = 1;
+    [begin_report(), header, live_clock_page(clock), apply_report()]
+}
+
 pub fn select_live_frame_report() -> Report {
     let mut report = command(0x20);
     report[8] = LIVE_PAGE_COUNT as u8;
@@ -398,6 +476,35 @@ mod tests {
         assert_eq!(normalize_feature_reply(&wrapped).unwrap(), &payload);
         assert!(normalize_feature_reply(&[0; REPORT_LEN + 1]).is_some());
         assert!(normalize_feature_reply(&[0; REPORT_LEN - 1]).is_none());
+    }
+
+    #[test]
+    fn live_clock_payload_is_bounded_and_has_trailer() {
+        let report = live_clock_page(LiveClock {
+            year_since_2000: 300,
+            month: 13,
+            day: 0,
+            hour: 25,
+            minute: 90,
+            second: 90,
+            weekday: 9,
+        });
+        assert_eq!(&report[..11], &[0, 1, 0x5a, 255, 12, 1, 23, 59, 59, 0, 6]);
+        assert_eq!(&report[REPORT_LEN - 2..], &TRAILER);
+        let begin = live_begin_reports(LiveClock {
+            year_since_2000: 26, month: 12, day: 25, hour: 11, minute: 0, second: 0, weekday: 5
+        });
+        assert_eq!(&begin[0][..2], &[0x04, 0x18]);
+        assert_eq!(&begin[1][..2], &[0x04, 0x28]);
+        assert_eq!(begin[1][8], 1);
+        assert_eq!(&begin[3][..2], &[0x04, 0x02]);
+    }
+
+    #[test]
+    fn live_selector_declares_exactly_eight_pages() {
+        let report = select_live_frame_report();
+        assert_eq!(&report[..2], &[0x04, 0x20]);
+        assert_eq!(report[8], LIVE_PAGE_COUNT as u8);
     }
 
     #[test]
