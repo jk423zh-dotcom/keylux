@@ -217,9 +217,8 @@ pub struct DeviceCandidate {
     pub path: String,
     pub product: String,
     pub confidence: Confidence,
-    /// The device returned a config block with the protocol's signature. This
-    /// is the difference between "some vendor collection accepted a feature
-    /// report" and "this is an AULA board".
+    /// Model-specific identity evidence succeeded: a valid config signature
+    /// for the F75 family, or an exact documented HID descriptor for F75 Max.
     pub confirmed: bool,
 }
 
@@ -262,7 +261,7 @@ pub struct ScanOptions {
     /// keyboard collection.
     pub include_non_keyboards: bool,
     /// Enable descriptor-only discovery of the wired SONiX F75 Max. Disabled
-    /// by default because its driver writes lighting reports during operation.
+    /// by default because connecting it causes the app to select per-key mode.
     pub enable_f75_max: bool,
 }
 
