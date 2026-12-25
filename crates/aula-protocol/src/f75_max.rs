@@ -609,23 +609,7 @@ impl F75Max {
     }
 
     fn frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
-        let mut colours: Vec<_> = self
-            .layout
-            .iter()
-            .map(|key| {
-                let Rgb { r, g, b } = frame.get(key.led);
-                (key.led as u8, [r, g, b])
-            })
-            .collect();
-
-        // The vendor's live protocol includes two non-key LEDs at indices 97
-        // and 98. They have no keycap position, but full-board solid frames
-        // should still colour them when those frame slots are populated.
-        for led in [97_usize, 98] {
-            let Rgb { r, g, b } = frame.get(led);
-            colours.push((led as u8, [r, g, b]));
-        }
-        colours
+        f75_max_frame_colours(&self.layout, frame)
     }
 
     fn respect_frame_gap(&self) {
@@ -734,6 +718,25 @@ impl RgbDevice for F75Max {
     }
 }
 
+fn f75_max_frame_colours(layout: &[KeyPos], frame: &Frame) -> Vec<(u8, [u8; 3])> {
+    let mut colours: Vec<_> = layout
+        .iter()
+        .map(|key| {
+            let Rgb { r, g, b } = frame.get(key.led);
+            (key.led as u8, [r, g, b])
+        })
+        .collect();
+
+    // The vendor's live protocol includes two non-key LEDs at indices 97
+    // and 98. They have no keycap position, but full-board solid frames
+    // should still colour them when those frame slots are populated.
+    for led in [97_usize, 98] {
+        let Rgb { r, g, b } = frame.get(led);
+        colours.push((led as u8, [r, g, b]));
+    }
+    colours
+}
+
 /// Geometry and LED indices from the vendor's F75 Max key layout. The two
 /// non-key LEDs (97 and 98) are kept in the live-frame protocol but do not
 /// have keyboard positions in the UI.
@@ -826,6 +829,16 @@ mod tests {
             F75Max::discover(&opts).unwrap().is_empty(),
             "remembered IDs must not bypass the explicit F75 Max opt-in"
         );
+    }
+
+    #[test]
+    fn frame_colour_mapping_includes_the_two_non_key_leds() {
+        let layout = f75_max_layout();
+        let frame = Frame::solid(F75Max::LED_COUNT, Rgb::new(12, 34, 56));
+        let colours = f75_max_frame_colours(&layout, &frame);
+        assert_eq!(colours.len(), 82);
+        assert!(colours.contains(&(97, [12, 34, 56])));
+        assert!(colours.contains(&(98, [12, 34, 56])));
     }
 
     #[test]
