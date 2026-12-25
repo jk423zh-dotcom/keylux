@@ -970,6 +970,25 @@ mod tests {
     }
 
     #[test]
+    fn live_start_does_not_select_or_save_the_normal_lighting_block() {
+        let reports = live_begin_reports(LiveClock {
+            year_since_2000: 26,
+            month: 12,
+            day: 25,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            weekday: 5,
+        });
+        assert_eq!(reports.len(), 4);
+        assert_eq!(&reports[0][..2], &[0x04, 0x18]);
+        assert_eq!(&reports[1][..2], &[0x04, 0x28]);
+        assert_eq!(&reports[3][..2], &[0x04, 0x02]);
+        assert!(reports.iter().all(|r| !(r[0] == 0x04 && r[1] == 0x13)));
+        assert!(reports.iter().all(|r| !(r[0] == 0x04 && r[1] == 0xf0)));
+    }
+
+    #[test]
     fn live_selector_declares_exactly_eight_pages() {
         let report = select_live_frame_report();
         assert_eq!(&report[..2], &[0x04, 0x20]);
