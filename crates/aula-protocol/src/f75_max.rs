@@ -237,7 +237,7 @@ impl F75MaxUsb {
             true,
             "apply user-defined mode",
         )?;
-        if persist_to_flash {
+        if persist_to_flash && applied {
             self.send_only(&reports[4])?;
         }
         Ok(applied)
@@ -266,7 +266,7 @@ impl F75MaxUsb {
             true,
             "apply key colours",
         )?;
-        if persist_to_flash {
+        if persist_to_flash && applied {
             self.send_only(&save_report())?;
         }
         Ok(applied)
@@ -279,11 +279,23 @@ impl F75MaxUsb {
         colours: &[(u8, [u8; 3])],
         persist_to_flash: bool,
     ) -> Result<ApplyResult> {
-        let mode_ack = self.set_user_defined_mode(5, persist_to_flash)?;
-        let colours_ack = self.set_key_colours(colours, persist_to_flash)?;
+        let mode_ack = self.set_user_defined_mode(5, false)?;
+        if !mode_ack {
+            return Ok(ApplyResult {
+                apply_acknowledged: false,
+                saved_to_flash: false,
+            });
+        }
+        let colours_ack = self.set_key_colours(colours, false)?;
+        let saved_to_flash = persist_to_flash && colours_ack;
+        if saved_to_flash {
+            // Persist the mode and colour table together only after both
+            // independent apply operations were acknowledged.
+            self.send_only(&save_report())?;
+        }
         Ok(ApplyResult {
             apply_acknowledged: mode_ack && colours_ack,
-            saved_to_flash: persist_to_flash,
+            saved_to_flash,
         })
     }
 
@@ -624,8 +636,12 @@ impl F75Max {
         self.io.hid_path()
     }
 
-    fn frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
-        f75_max_frame_colours(&self.layout, frame)
+    fn key_frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
+        f75_max_key_frame_colours(&self.layout, frame)
+    }
+
+    fn live_frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
+        f75_max_live_frame_colours(&self.layout, frame)
     }
 
     fn respect_frame_gap(&self) {
@@ -673,11 +689,15 @@ impl RgbDevice for F75Max {
                 self.led_count()
             )));
         }
-        if !self.mode_persisted {
-            let _ = self.io.set_user_defined_mode(5, true)?;
-            self.mode_persisted = true;
+        let result = self
+            .io
+            .set_per_key_colours(&self.key_frame_colours(frame), true)?;
+        if !result.apply_acknowledged || !result.saved_to_flash {
+            return Err(Error::F75MaxProtocol(
+                "static colours were not confirmed and saved; the keyboard returned an unconfirmed apply response".into(),
+            ));
         }
-        let _ = self.io.set_key_colours(&self.frame_colours(frame), true)?;
+        self.mode_persisted = true;
         self.live_started = false;
         self.last_frame = None;
         Ok(())
@@ -705,7 +725,7 @@ impl RgbDevice for F75Max {
             self.io.start_live(LiveClock::now_utc())?;
             self.live_started = true;
         }
-        let live = build_live_frame(&self.frame_colours(frame))
+        let live = build_live_frame(&self.live_frame_colours(frame))
             .map_err(|e| Error::F75MaxProtocol(e.to_string()))?;
         // Pace frame starts, not frame ends: the 8-page transfer itself takes
         // roughly 50 ms at the vendor's documented delays. Measuring from the
@@ -725,18 +745,20 @@ impl RgbDevice for F75Max {
     }
 }
 
-fn f75_max_frame_colours(layout: &[KeyPos], frame: &Frame) -> Vec<(u8, [u8; 3])> {
-    let mut colours: Vec<_> = layout
+fn f75_max_key_frame_colours(layout: &[KeyPos], frame: &Frame) -> Vec<(u8, [u8; 3])> {
+    layout
         .iter()
         .map(|key| {
             let Rgb { r, g, b } = frame.get(key.led);
             (key.led as u8, [r, g, b])
         })
-        .collect();
+        .collect()
+}
 
-    // The vendor's live protocol includes two non-key LEDs at indices 97
-    // and 98. They have no keycap position, but full-board solid frames
-    // should still colour them when those frame slots are populated.
+fn f75_max_live_frame_colours(layout: &[KeyPos], frame: &Frame) -> Vec<(u8, [u8; 3])> {
+    let mut colours = f75_max_key_frame_colours(layout, frame);
+
+    // Only the volatile live protocol has slots for the two non-key LEDs.
     for led in [97_usize, 98] {
         let Rgb { r, g, b } = frame.get(led);
         colours.push((led as u8, [r, g, b]));
@@ -870,10 +892,10 @@ mod tests {
     }
 
     #[test]
-    fn frame_colour_mapping_includes_the_two_non_key_leds() {
+    fn live_frame_colour_mapping_includes_the_two_non_key_leds() {
         let layout = f75_max_layout();
         let frame = Frame::solid(F75Max::LED_COUNT, Rgb::new(12, 34, 56));
-        let colours = f75_max_frame_colours(&layout, &frame);
+        let colours = f75_max_live_frame_colours(&layout, &frame);
         assert_eq!(colours.len(), 82);
         assert!(colours.contains(&(97, [12, 34, 56])));
         assert!(colours.contains(&(98, [12, 34, 56])));
@@ -908,6 +930,15 @@ mod tests {
         assert!(clock.minute <= 59);
         assert!(clock.second <= 59);
         assert!(clock.weekday <= 6);
+    }
+
+    #[test]
+    fn static_key_table_mapping_excludes_live_only_auxiliary_leds() {
+        let layout = f75_max_layout();
+        let frame = Frame::solid(F75Max::LED_COUNT, Rgb::WHITE);
+        let colours = f75_max_key_frame_colours(&layout, &frame);
+        assert_eq!(colours.len(), 80);
+        assert!(!colours.iter().any(|(led, _)| *led == 97 || *led == 98));
     }
 
     #[test]
