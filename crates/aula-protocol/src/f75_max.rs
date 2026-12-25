@@ -652,8 +652,6 @@ impl RgbDevice for F75Max {
             let _ = self.io.set_user_defined_mode(5, true)?;
             self.mode_set = true;
             self.mode_persisted = true;
-        } else if !self.mode_set {
-            self.ensure_per_key_mode()?;
         }
         let _ = self.io.set_key_colours(&self.frame_colours(frame), true)?;
         self.live_started = false;
