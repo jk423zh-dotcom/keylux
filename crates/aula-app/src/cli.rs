@@ -38,7 +38,7 @@ pub fn run() -> anyhow::Result<()> {
              Use devices to list connected keyboard selectors. OpenRGB keyboards require its SDK server.\n\
              --keyboard matches one exact device name and rejects duplicates.\n\
              --native limits discovery to AULA HID. --openrgb restricts discovery to that SDK server.\n\
-             --enable-f75-max opts in to the experimental, not-yet-hardware-validated wired F75 Max driver. Live frames do not save to flash; explicit static saves send a flash command, but storage cannot be read back.\n\
+             --enable-f75-max opts in to the experimental, not-yet-hardware-validated wired F75 Max driver. Live frames do not save to flash; explicit static saves send separate flash-save commands for mode and colours, but storage cannot be read back.\n\
              With no selector, the saved GUI selection is used, then automatic selection (AULA preferred)."
         );
         return Ok(());
