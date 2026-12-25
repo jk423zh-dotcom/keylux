@@ -821,6 +821,37 @@ mod tests {
     }
 
     #[test]
+    fn f75_max_open_refuses_non_wired_or_wrong_id_candidates_before_hid_access() {
+        let receiver_candidate = DeviceCandidate {
+            id: DeviceId::new(VENDOR_ID, PRODUCT_ID),
+            link: Link::Dongle,
+            model: F75Max::MODEL,
+            path: "not-opened".into(),
+            product: "AULA F75 Max".into(),
+            confidence: crate::transport::Confidence::Known,
+            confirmed: true,
+        };
+        assert!(matches!(
+            F75Max::open_candidate(&receiver_candidate),
+            Err(Error::UnsupportedHardware(_))
+        ));
+
+        let other_candidate = DeviceCandidate {
+            id: DeviceId::new(0x258a, 0x010c),
+            link: Link::Wired,
+            model: F75Max::MODEL,
+            path: "not-opened".into(),
+            product: "Other AULA keyboard".into(),
+            confidence: crate::transport::Confidence::Known,
+            confirmed: true,
+        };
+        assert!(matches!(
+            F75Max::open_candidate(&other_candidate),
+            Err(Error::UnsupportedHardware(_))
+        ));
+    }
+
+    #[test]
     fn f75_max_discovery_is_disabled_by_default_without_touching_hid() {
         assert!(F75Max::discover(&ScanOptions::default()).unwrap().is_empty());
 
