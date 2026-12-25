@@ -715,7 +715,7 @@ impl RgbDevice for F75Max {
             .set_per_key_colours(&self.key_frame_colours(frame), true)?;
         if !result.apply_acknowledged || !result.save_report_sent {
             return Err(Error::F75MaxProtocol(
-                "static colours were not confirmed and saved; the keyboard returned an unconfirmed apply response".into(),
+                "the keyboard did not confirm the static apply step, so Keylux did not send the flash-save command".into(),
             ));
         }
         self.live_started = false;
