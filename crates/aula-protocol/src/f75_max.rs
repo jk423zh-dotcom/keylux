@@ -609,13 +609,23 @@ impl F75Max {
     }
 
     fn frame_colours(&self, frame: &Frame) -> Vec<(u8, [u8; 3])> {
-        self.layout
+        let mut colours: Vec<_> = self
+            .layout
             .iter()
             .map(|key| {
                 let Rgb { r, g, b } = frame.get(key.led);
                 (key.led as u8, [r, g, b])
             })
-            .collect()
+            .collect();
+
+        // The vendor's live protocol includes two non-key LEDs at indices 97
+        // and 98. They have no keycap position, but full-board solid frames
+        // should still colour them when those frame slots are populated.
+        for led in [97_usize, 98] {
+            let Rgb { r, g, b } = frame.get(led);
+            colours.push((led as u8, [r, g, b]));
+        }
+        colours
     }
 
     fn respect_frame_gap(&self) {
