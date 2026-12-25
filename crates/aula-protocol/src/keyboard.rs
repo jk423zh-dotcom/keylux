@@ -51,7 +51,7 @@ impl Keyboard {
                 searched: crate::f75::protocol::KNOWN.len()
                     + dongle::KNOWN.len()
                     + opts.allow.len()
-                    + usize::from(opts.enable_f75_max),
+                    + if opts.enable_f75_max { 1 } else { 0 },
             }),
         }
     }
