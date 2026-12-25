@@ -71,6 +71,61 @@ impl Transport {
         })
     }
 
+    /// Open exactly one HID top-level collection selected by its descriptor
+    /// Usage Page and Usage. This is appropriate for devices whose descriptor
+    /// has a documented protocol collection; unlike `open`, it sends no probe.
+    ///
+    /// `packet_len` is the hidapi buffer length, including the leading report
+    /// ID byte. For an unnumbered 64-byte F75 Max Feature report this is 65.
+    pub fn open_usage_collection(
+        id: DeviceId,
+        usage_page: u16,
+        usage: u16,
+        report_id: u8,
+        packet_len: usize,
+    ) -> Result<Self> {
+        if let Some(reason) = crate::compatibility::unsupported_reason(id) {
+            return Err(Error::UnsupportedHardware(reason));
+        }
+        let api = HidApi::new().map_err(Error::Hid)?;
+        let matches: Vec<&DeviceInfo> = api
+            .device_list()
+            .filter(|info| {
+                id_of(info) == id
+                    && info.usage_page() == usage_page
+                    && info.usage() == usage
+            })
+            .collect();
+
+        match matches.as_slice() {
+            [] => {
+                return Err(Error::HidCollectionNotFound {
+                    id,
+                    usage_page,
+                    usage,
+                });
+            }
+            [info] => {
+                let dev = info.open_device(&api).map_err(Error::Hid)?;
+                let path = info.path().to_string_lossy().into_owned();
+                let product = info.product_string().unwrap_or_default().to_string();
+                Ok(Self {
+                    dev,
+                    packet_len,
+                    report_id,
+                    path,
+                    product,
+                })
+            }
+            many => Err(Error::AmbiguousHidCollection {
+                id,
+                usage_page,
+                usage,
+                count: many.len(),
+            }),
+        }
+    }
+
     /// Open one collection by HID path, without enumerating or probing.
     ///
     /// The path must come from a [`DeviceCandidate`] produced in this process.
