@@ -526,6 +526,7 @@ pub struct F75Max {
     layout: Vec<KeyPos>,
     name: String,
     mode_set: bool,
+    mode_persisted: bool,
     live_started: bool,
     last_frame: Option<Frame>,
     last_stream: Option<std::time::Instant>,
@@ -559,6 +560,7 @@ impl F75Max {
             layout: f75_max_layout(),
             name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
             mode_set: false,
+            mode_persisted: false,
             live_started: false,
             last_frame: None,
             last_stream: None,
@@ -628,9 +630,11 @@ impl RgbDevice for F75Max {
             return Ok(false);
         }
         // F75 Max does not expose a readback command for its lighting mode.
-        // Select and save the user-defined mode once after the user opted in.
-        self.io.set_user_defined_mode(5, true)?;
+        // Select user-defined mode once for this connection, without saving it. The
+        // streaming path must not make a persistent lighting-setting change.
+        self.io.set_user_defined_mode(5, false)?;
         self.mode_set = true;
+        self.mode_persisted = false;
         self.live_started = false;
         self.last_frame = None;
         Ok(true)
@@ -644,7 +648,11 @@ impl RgbDevice for F75Max {
                 self.led_count()
             )));
         }
-        if !self.mode_set {
+        if !self.mode_persisted {
+            let _ = self.io.set_user_defined_mode(5, true)?;
+            self.mode_set = true;
+            self.mode_persisted = true;
+        } else if !self.mode_set {
             self.ensure_per_key_mode()?;
         }
         let _ = self.io.set_key_colours(&self.frame_colours(frame), true)?;
