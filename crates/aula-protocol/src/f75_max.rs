@@ -345,11 +345,13 @@ impl F75MaxUsb {
 
         let deadline = Instant::now() + Duration::from_millis(ACK_TIMEOUT_MS);
         let mut last_reply = None;
+        let mut saw_reply = false;
         loop {
             std::thread::sleep(Duration::from_millis(ACK_POLL_MS));
             match self.io.receive() {
                 Ok(raw) => {
                     if let Some(reply) = normalize_feature_reply(&raw) {
+                        saw_reply = true;
                         let matches = match kind {
                             ReplyKind::Ack => acknowledgement_matches(payload, reply),
                             ReplyKind::Echo => reply == &payload[..],
@@ -367,7 +369,10 @@ impl F75MaxUsb {
                 }
             }
             if Instant::now() >= deadline {
-                if soft {
+                // The reference client treats a missing GET_FEATURE response
+                // as a broken link even for the soft apply step. Only an actual
+                // but non-accepting reply is reported as unconfirmed.
+                if soft && saw_reply {
                     return Ok(false);
                 }
                 let detail = last_reply
