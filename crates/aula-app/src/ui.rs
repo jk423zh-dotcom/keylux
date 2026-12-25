@@ -335,10 +335,12 @@ impl App {
                         "Enable native AULA F75 Max support",
                     )
                     .on_hover_text(
-                        "Off by default. Enabling this opts Keylux into the wired F75 Max protocol. \
-                         Keylux will select user-defined mode temporarily for live effects. \
-                         Only an explicit static-colour save writes lighting data to flash. \
-                         The 2.4 GHz receiver is not included.",
+                        "Off by default. Enabling this allows Keylux to control the wired F75 Max. \
+                         Live effects select user-defined mode without saving it. \
+                         An explicit static-colour save writes the mode and colour table to flash. \
+                         The keyboard has no lighting readback, so previous custom settings cannot be restored automatically. \
+                         Turning support off stops updates but does not roll back keyboard settings. \
+                         The 2.4 GHz receiver is not supported.",
                     );
                 if enabled.changed() {
                     self.settings.save();
@@ -346,7 +348,7 @@ impl App {
                 }
                 theme::muted(
                     ui,
-                    "This opt-in is remembered in settings. Live mode is temporary; static saves write to flash.",
+                    "This opt-in is remembered in settings. Static saves are persistent; live effects are not saved to flash.",
                 );
                 self.device_picker_ui(ui);
                 ui.separator();
