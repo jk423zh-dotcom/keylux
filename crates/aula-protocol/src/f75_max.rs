@@ -183,6 +183,26 @@ impl F75MaxUsb {
         Ok(Self { io })
     }
 
+    /// Open one already-discovered candidate path. The transport rechecks
+    /// its VID/PID and descriptor, so stale paths fail closed.
+    pub fn open_candidate(candidate: &DeviceCandidate) -> Result<Self> {
+        let id = DeviceId::new(VENDOR_ID, PRODUCT_ID);
+        if candidate.id != id {
+            return Err(Error::UnsupportedHardware(
+                "candidate is not the wired AULA F75 Max (0c45:800a)",
+            ));
+        }
+        let io = crate::transport::Transport::open_usage_collection_path(
+            &candidate.path,
+            id,
+            USAGE_PAGE,
+            USAGE,
+            0,
+            HIDAPI_BUFFER_LEN,
+        )?;
+        Ok(Self { io })
+    }
+
     pub fn hid_path(&self) -> &str {
         &self.io.path
     }
@@ -533,9 +553,9 @@ impl F75Max {
         )
     }
 
-    pub fn open() -> Result<Self> {
-        Ok(Self {
-            io: F75MaxUsb::open()?,
+    fn with_io(io: F75MaxUsb) -> Self {
+        Self {
+            io,
             layout: f75_max_layout(),
             name: format!("{} ({})", Self::MODEL, Link::Wired.suffix()),
             mode_set: false,
@@ -543,16 +563,15 @@ impl F75Max {
             last_frame: None,
             last_stream: None,
             min_gap: std::time::Duration::from_millis(Self::MIN_FRAME_GAP_MS),
-        })
+        }
+    }
+
+    pub fn open() -> Result<Self> {
+        Ok(Self::with_io(F75MaxUsb::open()?))
     }
 
     pub fn open_candidate(candidate: &DeviceCandidate) -> Result<Self> {
-        if candidate.id != DeviceId::new(VENDOR_ID, PRODUCT_ID) {
-            return Err(Error::UnsupportedHardware(
-                "candidate is not the wired AULA F75 Max (0c45:800a)",
-            ));
-        }
-        Self::open()
+        Ok(Self::with_io(F75MaxUsb::open_candidate(candidate)?))
     }
 
     pub fn id(&self) -> DeviceId {
