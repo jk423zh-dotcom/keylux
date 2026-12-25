@@ -71,6 +71,22 @@ pub enum Error {
     #[error("OpenRGB: {0}")]
     OpenRgb(String),
 
+    #[error("HID collection not found for {id} (usage page 0x{usage_page:04x}, usage 0x{usage:04x})")]
+    HidCollectionNotFound {
+        id: DeviceId,
+        usage_page: u16,
+        usage: u16,
+    },
+
+    #[error("refusing to choose between {count} HID collections for {id} (usage page 0x{usage_page:04x}, usage 0x{usage:04x})")]
+    AmbiguousHidCollection {
+        id: DeviceId,
+        usage_page: u16,
+        usage: u16,
+        count: usize,
+    },
+
+
     #[error("HID error: {0}")]
     Hid(#[from] hidapi::HidError),
 
