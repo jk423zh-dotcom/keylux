@@ -117,7 +117,7 @@ pub fn user_defined_mode_write_reports(
 /// remain zero. The final two bytes are the required AA 55 trailer.
 pub fn build_key_colour_table(
     colours: &[(u8, [u8; 3])],
-) -> Result<[u8; KEY_TABLE_LEN], BuildError> {
+) -> std::result::Result<[u8; KEY_TABLE_LEN], BuildError> {
     let mut table = [0; KEY_TABLE_LEN];
     let mut seen = [false; KEY_TABLE_LEN / 4];
     for &(led, rgb) in colours {
@@ -151,7 +151,7 @@ pub fn key_colour_pages(table: &[u8; KEY_TABLE_LEN]) -> [Report; KEY_TABLE_PAGES
 /// consent before any hardware write. Saving to flash is a separate report.
 pub fn key_colour_write_reports(
     colours: &[(u8, [u8; 3])],
-) -> Result<Vec<Report>, BuildError> {
+) -> std::result::Result<Vec<Report>, BuildError> {
     let table = build_key_colour_table(colours)?;
     let mut reports = Vec::with_capacity(2 + KEY_TABLE_PAGES + 1);
     reports.push(begin_report());
@@ -453,7 +453,7 @@ pub const LIVE_LED_ORDER: [u8; 82] = [
 /// Unknown/non-live LED indices are rejected instead of silently discarded.
 pub fn build_live_frame(
     colours: &[(u8, [u8; 3])],
-) -> Result<[u8; LIVE_FRAME_LEN], BuildError> {
+) -> std::result::Result<[u8; LIVE_FRAME_LEN], BuildError> {
     let mut frame = [0; LIVE_FRAME_LEN];
     let mut seen = [false; 256];
     for &(led, rgb) in colours {
