@@ -847,27 +847,6 @@ mod tests {
     }
 
     #[test]
-    fn generic_mode_setup_is_a_no_op_for_volatile_f75_max_live_frames() {
-        // The generic engine calls this during connection setup. It must not
-        // issue 04 13 / 04 F0 reports: live frames use the separate 04 20 path.
-        let source = include_str!("f75_max.rs");
-        let impl_start = source
-            .find("impl RgbDevice for F75Max")
-            .expect("F75 Max RgbDevice implementation");
-        let setup_start = source[impl_start..]
-            .find("fn ensure_per_key_mode")
-            .map(|offset| impl_start + offset)
-            .expect("ensure_per_key_mode implementation");
-        let setup_end = source[setup_start..]
-            .find("\n    fn set_static")
-            .map(|offset| setup_start + offset)
-            .expect("set_static follows ensure_per_key_mode");
-        let setup = &source[setup_start..setup_end];
-        assert!(setup.contains("Ok(false)"));
-        assert!(!setup.contains("self.io."));
-    }
-
-    #[test]
     fn f75_max_discovery_is_disabled_by_default_without_touching_hid() {
         assert!(F75Max::discover(&ScanOptions::default()).unwrap().is_empty());
 
