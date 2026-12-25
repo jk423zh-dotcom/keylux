@@ -366,6 +366,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn user_defined_mode_payload_has_brightness_and_trailer() {
+        let report = user_defined_lighting_payload(9);
+        assert_eq!(report[0], USER_DEFINED_MODE);
+        assert_eq!(report[9], 5);
+        assert_eq!(&report[14..16], &TRAILER);
+        assert!(report[16..].iter().all(|b| *b == 0));
+        assert_eq!(&select_lighting_report()[..2], &[0x04, 0x13]);
+        assert_eq!(select_lighting_report()[8], 1);
+    }
+
+    #[test]
+    fn acknowledgement_parser_checks_opcode_and_status() {
+        let sent = select_key_colours_report();
+        let mut reply = [0; REPORT_LEN];
+        reply[1] = 0x23;
+        reply[3] = 1;
+        assert!(acknowledgement_matches(&sent, &reply));
+        reply[1] = 0x13;
+        assert!(!acknowledgement_matches(&sent, &reply));
+        reply[1] = 0x23;
+        reply[3] = 0;
+        assert!(!acknowledgement_matches(&sent, &reply));
+    }
+
+    #[test]
+    fn reply_normalizer_accepts_either_report_id_convention() {
+        let payload = begin_report();
+        assert_eq!(normalize_feature_reply(&payload).unwrap(), &payload);
+        let wrapped = hidapi_feature_buffer(&payload);
+        assert_eq!(normalize_feature_reply(&wrapped).unwrap(), &payload);
+        assert!(normalize_feature_reply(&[0; REPORT_LEN + 1]).is_some());
+        assert!(normalize_feature_reply(&[0; REPORT_LEN - 1]).is_none());
+    }
+
+    #[test]
+    fn live_led_order_has_82_unique_indices_and_arrows_at_the_end() {
+        let mut sorted = LIVE_LED_ORDER.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), LIVE_LED_ORDER.len());
+        assert_eq!(&LIVE_LED_ORDER[LIVE_LED_ORDER.len() - 3..], &[99, 100, 102]);
+        assert_eq!(&LIVE_LED_ORDER[LIVE_LED_ORDER.len() - 5..LIVE_LED_ORDER.len() - 3], &[97, 98]);
+    }
+
+    #[test]
+    fn live_frame_uses_vendor_order_and_zero_fills_unused_records() {
+        let frame = build_live_frame(&[(1, [10, 20, 30]), (102, [40, 50, 60])]).unwrap();
+        assert_eq!(&frame[..4], &[1, 10, 20, 30]);
+        let last = LIVE_LED_ORDER.len() - 1;
+        assert_eq!(&frame[last * 4..last * 4 + 4], &[102, 40, 50, 60]);
+        assert!(frame[LIVE_LED_ORDER.len() * 4..].iter().all(|b| *b == 0));
+        let pages = live_frame_pages(&frame);
+        assert_eq!(&pages[7][62..64], &[0, 0]);
+    }
+
+    #[test]
+    fn live_frame_rejects_indices_without_a_live_slot() {
+        assert_eq!(
+            build_live_frame(&[(14, [1, 2, 3])]),
+            Err(BuildError::LedOutOfRange(14))
+        );
+        assert_eq!(
+            build_live_frame(&[(1, [1, 2, 3]), (1, [4, 5, 6])]),
+            Err(BuildError::DuplicateLed(1))
+        );
+    }
+
+    #[test]
     fn command_reports_have_the_expected_opcode_and_zero_padding() {
         let begin = begin_report();
         assert_eq!(&begin[..2], &[0x04, 0x18]);
