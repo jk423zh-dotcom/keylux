@@ -1,6 +1,6 @@
 # AULA F75 Max porting notes
 
-Status: protocol research only. Native F75 Max support has NOT yet been implemented or hardware-tested in Keylux.
+Status: initial pure protocol module added; no device discovery, driver, UI integration, or hardware writes yet. The packet builders have not been compiled or hardware-tested in this environment.
 
 ## Hardware identity and Windows enumeration
 
@@ -56,9 +56,16 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 - The external reference is based on public notes and vendor-driver analysis. Its author reports later testing the application on a real F75 Max, but operations have different verification status. Key assignment is explicitly less verified and is out of scope.
 - Respect the vendor implementation's report pacing; aggressive writes may interfere with keyboard responsiveness.
 
+## Implemented so far
+
+- Added `crates/aula-protocol/src/f75_max.rs` with separate F75 Max USB identity constants, 64-byte report payload type, zero report-ID framing helper for hidapi, begin/select/apply/save report builders, validated 576-byte per-key colour table construction, nine-page splitting, and a non-persistent static write-sequence builder.
+- Added unit tests for command bytes and padding, report-ID framing, table record offsets/trailer, invalid and duplicate LED indices, nine-page sequence length, and the deliberate omission of flash-save from the normal write sequence.
+- Registered `pub mod f75_max` in the protocol crate.
+- No device discovery, driver, UI integration, or hardware writes have been added. Tests have not yet been run; GitHub Actions did not report a run for these commits.
+
 ## Required Rust integration work
 
-1. Add a separate `f75_max` protocol module and 64-byte feature-report support.
+1. Add safe 64-byte feature-report transport and descriptor-aware F75 Max collection selection.
 2. Identify the correct F75 Max vendor HID collection by descriptor/probe, not by MI number alone.
 3. Implement pure packet builders and parsers with unit tests before enabling hardware writes.
 4. Add an F75 Max-specific key/LED map and live-frame ordering.
