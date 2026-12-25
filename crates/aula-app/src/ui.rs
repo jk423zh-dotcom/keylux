@@ -390,7 +390,7 @@ impl App {
                         "Enable native AULA F75 Max support",
                     )
                     .on_hover_text(
-                        "Off by default. Enabling this allows Keylux to control the wired F75 Max. \
+                        "Experimental and not yet hardware-validated by Keylux. Off by default. Enabling this allows Keylux to control the wired F75 Max. \
                          Live effects use the separate volatile frame path and leave normal lighting settings untouched. \
                          An explicit static-colour save writes the mode and colour table to flash. \
                          The keyboard has no lighting readback, so previous custom settings cannot be restored automatically. \
