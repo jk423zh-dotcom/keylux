@@ -383,8 +383,9 @@ where
     Ok(out)
 }
 
-/// Enumerate a known device collection by its exact HID descriptor.
-/// This does not open a handle or send reports, so it is safe for routine scans.
+/// Enumerate every device collection matching the exact HID descriptor.
+/// Multiple physical keyboards are returned as separate candidates, each
+/// with its own path. This does not open handles or send reports.
 pub fn discover_usage_collections(
     id: DeviceId,
     usage_page: u16,
@@ -406,15 +407,6 @@ pub fn discover_usage_collections(
             )
         })
         .collect();
-
-    if matches.len() > 1 {
-        return Err(Error::AmbiguousHidCollection {
-            id,
-            usage_page,
-            usage,
-            count: matches.len(),
-        });
-    }
 
     Ok(matches
         .into_iter()
