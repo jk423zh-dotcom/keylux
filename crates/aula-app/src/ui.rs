@@ -84,6 +84,7 @@ impl App {
             effects_dir.clone(),
             settings.target(),
             settings.allow_list(),
+            settings.enable_f75_max,
             settings.endpoint(),
             settings.app_lighting.clone(),
             settings.calibrations.clone(),
@@ -328,6 +329,22 @@ impl App {
         egui::CollapsingHeader::new("Keyboard")
             .default_open(true)
             .show(ui, |ui| {
+                let enabled = ui
+                    .checkbox(
+                        &mut self.settings.enable_f75_max,
+                        "Enable native AULA F75 Max support",
+                    )
+                    .on_hover_text(
+                        "Off by default. Enabling this opts Keylux into the wired F75 Max protocol.                          Keylux will select user-defined lighting mode and send RGB reports;                          the mode and static colours may be saved in keyboard memory.                          The 2.4 GHz receiver is not included.",
+                    );
+                if enabled.changed() {
+                    self.settings.save();
+                    self.engine.send(Cmd::SetF75MaxEnabled(self.settings.enable_f75_max));
+                }
+                theme::muted(
+                    ui,
+                    "This opt-in is remembered in settings. Leave it off to keep F75 Max out of device discovery.",
+                );
                 self.device_picker_ui(ui);
                 ui.separator();
 
