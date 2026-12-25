@@ -319,6 +319,55 @@ where
     Ok(out)
 }
 
+/// Enumerate a known device collection by its exact HID descriptor.
+/// This does not open a handle or send reports, so it is safe for routine scans.
+pub fn discover_usage_collections(
+    id: DeviceId,
+    usage_page: u16,
+    usage: u16,
+    model: &'static str,
+    link: Link,
+) -> Result<Vec<DeviceCandidate>> {
+    let api = HidApi::new().map_err(Error::Hid)?;
+    let matches: Vec<&DeviceInfo> = api
+        .device_list()
+        .filter(|info| {
+            descriptor_matches(
+                id_of(info),
+                info.usage_page(),
+                info.usage(),
+                id,
+                usage_page,
+                usage,
+            )
+        })
+        .collect();
+
+    if matches.len() > 1 {
+        return Err(Error::AmbiguousHidCollection {
+            id,
+            usage_page,
+            usage,
+            count: matches.len(),
+        });
+    }
+
+    Ok(matches
+        .into_iter()
+        .map(|info| DeviceCandidate {
+            id,
+            link,
+            model,
+            path: info.path().to_string_lossy().into_owned(),
+            product: info.product_string().unwrap_or_default().to_string(),
+            confidence: Confidence::Known,
+            // For this device, exact VID:PID + top-level usage descriptor is
+            // the model-specific identity evidence; no readback command exists.
+            confirmed: true,
+        })
+        .collect())
+}
+
 /// What happened when one collection was probed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProbeResult {
