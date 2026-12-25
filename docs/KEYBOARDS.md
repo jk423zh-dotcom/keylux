@@ -67,7 +67,7 @@ Keyboard before it appears in the device picker. Its live-frame path is volatile
 static saves write the user-defined lighting mode and per-key colour table to
 flash. Before saving, Keylux shows a confirmation explaining that the keyboard
 has no lighting readback and does not acknowledge the flash-save command.
-Keylux can report that it sent the command, but cannot verify stored data or
+Keylux can report that it sent both commands, but cannot verify stored data or
 restore prior custom settings automatically. `keylux keyboards` prints the reference
 targets; `keylux devices` prints actual connected devices.
 
