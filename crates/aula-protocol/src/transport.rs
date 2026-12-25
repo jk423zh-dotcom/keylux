@@ -136,6 +136,63 @@ impl Transport {
         }
     }
 
+    /// Open the exact path from a descriptor-matched candidate, rechecking
+    /// the VID/PID and top-level usage before opening. This supports multiple
+    /// identical F75 Max keyboards without confusing their collections.
+    pub fn open_usage_collection_path(
+        path: &str,
+        id: DeviceId,
+        usage_page: u16,
+        usage: u16,
+        report_id: u8,
+        packet_len: usize,
+    ) -> Result<Self> {
+        if id != crate::compatibility::F75_MAX_WIRED {
+            if let Some(reason) = crate::compatibility::unsupported_reason(id) {
+                return Err(Error::UnsupportedHardware(reason));
+            }
+        }
+        let api = HidApi::new().map_err(Error::Hid)?;
+        let matches: Vec<&DeviceInfo> = api
+            .device_list()
+            .filter(|info| {
+                info.path().to_string_lossy() == path
+                    && descriptor_matches(
+                        id_of(info),
+                        info.usage_page(),
+                        info.usage(),
+                        id,
+                        usage_page,
+                        usage,
+                    )
+            })
+            .collect();
+
+        match matches.as_slice() {
+            [] => Err(Error::HidCollectionNotFound {
+                id,
+                usage_page,
+                usage,
+            }),
+            [info] => {
+                let dev = info.open_device(&api).map_err(Error::Hid)?;
+                Ok(Self {
+                    dev,
+                    packet_len,
+                    report_id,
+                    path: path.to_string(),
+                    product: info.product_string().unwrap_or_default().to_string(),
+                })
+            }
+            many => Err(Error::AmbiguousHidCollection {
+                id,
+                usage_page,
+                usage,
+                count: many.len(),
+            }),
+        }
+    }
+
     /// Open one collection by HID path, without enumerating or probing.
     ///
     /// The path must come from a [`DeviceCandidate`] produced in this process.
