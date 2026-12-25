@@ -123,16 +123,30 @@ fn unsupported_warnings(
     enable_f75_max: bool,
 ) -> Vec<String> {
     let mut warnings = Vec::new();
+    let max_detected = collections.iter().any(|c| {
+        c.id == aula_protocol::compatibility::F75_MAX_WIRED
+    });
+    let max_lighting_collection = collections.iter().any(|c| {
+        c.id == aula_protocol::compatibility::F75_MAX_WIRED
+            && c.usage_page == aula_protocol::f75_max::USAGE_PAGE
+            && c.usage == aula_protocol::f75_max::USAGE
+    });
+    if max_detected && !enable_f75_max {
+        warnings.push(
+            "AULA F75 Max (0c45:800a) detected but disabled. Enable native AULA F75 Max support in Keyboard settings to use its wired USB-C lighting driver.".to_string(),
+        );
+    } else if max_detected && !max_lighting_collection {
+        warnings.push(format!(
+            "AULA F75 Max (0c45:800a) is present, but Keylux did not see its expected HID collection (usage page 0x{:04x}, usage 0x{:04x}). No F75 Max commands will be sent.",
+            aula_protocol::f75_max::USAGE_PAGE,
+            aula_protocol::f75_max::USAGE,
+        ));
+    }
+
     for collection in collections {
         // F75 Max has its own native driver; its ID is marked incompatible
         // only with the legacy F75/receiver transports.
         if collection.id == aula_protocol::compatibility::F75_MAX_WIRED {
-            if !enable_f75_max {
-                let warning = "AULA F75 Max (0c45:800a) detected but disabled. Enable native AULA F75 Max support in Keyboard settings to use its wired USB-C lighting driver.";
-                if !warnings.iter().any(|w| w == warning) {
-                    warnings.push(warning.to_string());
-                }
-            }
             continue;
         }
         if let Some(reason) = aula_protocol::compatibility::unsupported_reason(collection.id) {
@@ -343,8 +357,15 @@ mod tests {
         assert!(disabled[0].contains("detected but disabled"));
         assert!(disabled[0].contains("Keyboard settings"));
 
-        let enabled = unsupported_warnings(&[c], true);
+        let enabled = unsupported_warnings(&[c.clone()], true);
         assert!(enabled.is_empty());
+
+        let mut hidapi_mismatch = c;
+        hidapi_mismatch.usage_page = 0xff00;
+        let mismatch = unsupported_warnings(&[hidapi_mismatch], true);
+        assert_eq!(mismatch.len(), 1);
+        assert!(mismatch[0].contains("expected HID collection"));
+        assert!(mismatch[0].contains("No F75 Max commands will be sent"));
     }
 
     #[test]
