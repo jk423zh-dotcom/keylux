@@ -71,7 +71,7 @@ The 2.4 GHz receiver uses a different 32-byte OUTPUT-report protocol and cannot 
 
 ## Remaining work
 
-1. Compile, format, and run the full workspace unit-test suite, plus Windows CI. These checks have not been run from this environment; this container has no Cargo toolchain and the feature branch has no GitHub Actions runs.
+1. Run CI (format, Clippy, workspace tests, and release build on Linux, Windows, and macOS). This editing environment has no Cargo toolchain, and commits made through the GitHub connection have not produced workflow runs. The workflow now has a manual trigger: GitHub → Actions → CI → Run workflow → select `feature/aula-f75-max`.
 2. Review the F75 Max key/LED table against hardware before exposing animation as production-ready.
 3. Perform an explicitly user-approved wired hardware test. The keyboard has no known lighting readback, so the prior custom lighting state cannot be restored automatically; explain this before the test and do not run it without permission.
 4. Verify the returned acknowledgements and real LED response. The keyboard has no known colour readback command, so visual inspection is required.
