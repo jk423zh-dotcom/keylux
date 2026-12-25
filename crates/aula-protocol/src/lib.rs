@@ -101,11 +101,13 @@ pub enum Error {
     Hid(#[from] hidapi::HidError),
 
     #[error(
-        "no AULA keyboard found (checked {searched} known device id(s)). \
-         If the keyboard is on its 2.4 GHz receiver: the receiver is a separate \
-         USB device with its own id, so scan for it — in keylux, Keyboard ▸ Scan \
+        "no supported AULA keyboard found (checked {searched} known device id(s)). \
+         For the wired SONiX AULA F75 Max (0c45:800a), enable F75 Max support in \
+         Keyboard settings or pass `--enable-f75-max` to the CLI. Its 2.4 GHz \
+         receiver (05ac:024f) is a separate protocol and is not yet supported. \
+         For older AULA receivers, scan for them — in Keylux, Keyboard ▸ Scan \
          for receivers; from the CLI, `cargo run --example smoke -- scan --deep`. \
-         Bluetooth does not expose this interface."
+         Bluetooth does not expose this interface.
     )]
     NotFound { searched: usize },
 
