@@ -4,6 +4,9 @@ Checked **30 September 2026**. Keylux has two control paths:
 
 - **Native AULA F75:** the existing HID driver, with its verified wiring map,
   wired/receiver pacing, and permanent-frame command.
+- **Experimental AULA F75 Max:** a separate SONiX USB-C driver for `0c45:800a`.
+  It is disabled by default, is not yet compiled or hardware-tested, and does
+  not support the `05ac:024f` receiver.
 - **OpenRGB:** a TCP SDK client that sends keylux effects to keyboards detected
   by a separately running OpenRGB server. This supports multiple brands through
   their existing OpenRGB drivers.
@@ -58,8 +61,13 @@ Additional optical/magnetic choices in the same upstream source:
 | SteelSeries Apex Pro TKL Gen 3, wired | Hall effect | `1038:1642` |
 | Razer Huntsman V3 Pro | Analog optical | `1532:02a6` |
 
-The native AULA F75 remains an additional supported model. `keylux keyboards`
-prints the reference targets; `keylux devices` prints actual connected devices.
+The native AULA F75 remains an additional supported model. The wired AULA F75
+Max is experimental and not yet validated; enable it explicitly in Settings →
+Keyboard before it appears in the device picker. Its live-frame path is volatile;
+static saves write the user-defined lighting mode and per-key colour table to
+flash. The keyboard has no known lighting readback, so prior custom settings
+cannot be restored automatically. `keylux keyboards` prints the reference
+targets; `keylux devices` prints actual connected devices.
 
 The backend also discovers other OpenRGB keyboards that expose a **Direct**
 mode with per-LED color capability and a usable LED list. It excludes mice,
@@ -106,8 +114,12 @@ cargo run -p aula-app -- devices --openrgb 127.0.0.1:6742
 cargo run -p aula-app -- solid 10 --openrgb 127.0.0.1:6742 --keyboard "YOUR EXACT DEVICE NAME" --color "#ff0088"
 cargo run -p aula-app -- wave 20 --openrgb 127.0.0.1:6742 --keyboard "YOUR EXACT DEVICE NAME" --fps 10
 
-# Preserve the direct AULA path.
+# Preserve the direct AULA F75 path.
 cargo run -p aula-app -- wave 20 --native --device 258a:010c
+
+# Explicitly opt in to the experimental wired AULA F75 Max driver.
+# Live animation uses USB-C only; the Max 2.4 GHz receiver is not supported.
+cargo run -p aula-app -- wave 20 --native --enable-f75-max --device 0c45:800a
 ```
 
 `--keyboard` requires exactly one matching connected name. If two keyboards
@@ -121,7 +133,9 @@ board. Choose **Automatic** in the GUI to clear a saved selection.
 
 With no backend flag, the CLI uses enabled backends from settings and honors
 the saved GUI selection. `--openrgb IP:PORT` restricts it to that server;
-`--native` restricts it to AULA. CLI overrides do not modify saved settings.
+`--native` restricts it to AULA. `--enable-f75-max` is required to include the
+experimental wired Max driver for that invocation. CLI overrides do not modify
+saved settings.
 
 ## Behavior and limits
 
