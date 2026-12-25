@@ -1,8 +1,8 @@
-//! One keyboard, whichever way it is attached.
+//! One native AULA keyboard, whichever supported link or family is attached.
 //!
-//! The wired board and the 2.4 GHz receiver are different devices speaking
-//! different protocols, so they are separate drivers. Callers that just want
-//! "the keyboard" should not have to care which — that is what this is for.
+//! The F75, its 2.4 GHz receiver, and the wired SONiX F75 Max are separate
+//! devices or protocol families, so each has a distinct driver. Callers that
+//! just want "the keyboard" should not have to care which.
 
 use crate::color::ChannelOrder;
 use crate::device::{DeviceId, Frame, KeyPos, Link, RgbDevice};
@@ -51,7 +51,7 @@ impl Keyboard {
                 searched: crate::f75::protocol::KNOWN.len()
                     + dongle::KNOWN.len()
                     + opts.allow.len()
-                    + if opts.enable_f75_max { 1 } else { 0 },
+                    + (if opts.enable_f75_max { 1 } else { 0 }),
             }),
         }
     }
