@@ -77,20 +77,17 @@ impl Transport {
     ///
     /// `packet_len` is the hidapi buffer length, including the leading report
     /// ID byte. For an unnumbered 64-byte F75 Max Feature report this is 65.
-    pub fn open_usage_collection(
+    pub(crate) fn open_usage_collection(
         id: DeviceId,
         usage_page: u16,
         usage: u16,
         report_id: u8,
         packet_len: usize,
     ) -> Result<Self> {
-        // This exact-descriptor opener is also the sole path allowed for
-        // the F75 Max ID. All legacy F75 and receiver open paths reject that
-        // ID through compatibility::unsupported_reason().
         if id != crate::compatibility::F75_MAX_WIRED {
-            if let Some(reason) = crate::compatibility::unsupported_reason(id) {
-                return Err(Error::UnsupportedHardware(reason));
-            }
+            return Err(Error::UnsupportedHardware(
+                "descriptor-based HID opening is reserved for the wired AULA F75 Max",
+            ));
         }
         let api = HidApi::new().map_err(Error::Hid)?;
         let matches: Vec<&DeviceInfo> = api
@@ -139,7 +136,7 @@ impl Transport {
     /// Open the exact path from a descriptor-matched candidate, rechecking
     /// the VID/PID and top-level usage before opening. The current app refuses
     /// ambiguous duplicate devices because its picker identifies by VID/PID.
-    pub fn open_usage_collection_path(
+    pub(crate) fn open_usage_collection_path(
         path: &str,
         id: DeviceId,
         usage_page: u16,
@@ -148,9 +145,9 @@ impl Transport {
         packet_len: usize,
     ) -> Result<Self> {
         if id != crate::compatibility::F75_MAX_WIRED {
-            if let Some(reason) = crate::compatibility::unsupported_reason(id) {
-                return Err(Error::UnsupportedHardware(reason));
-            }
+            return Err(Error::UnsupportedHardware(
+                "descriptor-based HID opening is reserved for the wired AULA F75 Max",
+            ));
         }
         let api = HidApi::new().map_err(Error::Hid)?;
         let matches: Vec<&DeviceInfo> = api
@@ -387,13 +384,18 @@ where
 /// The current app identifies native devices by VID/PID, so it refuses to
 /// choose arbitrarily if multiple matching collections are enumerated. This
 /// does not open handles or send reports.
-pub fn discover_usage_collections(
+pub(crate) fn discover_usage_collections(
     id: DeviceId,
     usage_page: u16,
     usage: u16,
     model: &'static str,
     link: Link,
 ) -> Result<Vec<DeviceCandidate>> {
+    if id != crate::compatibility::F75_MAX_WIRED {
+        return Err(Error::UnsupportedHardware(
+            "descriptor-based HID discovery is reserved for the wired AULA F75 Max",
+        ));
+    }
     let api = HidApi::new().map_err(Error::Hid)?;
     let matches: Vec<&DeviceInfo> = api
         .device_list()
