@@ -400,6 +400,7 @@ mod tests {
             "solid",
             "1",
             "--native",
+            "--enable-f75-max",
             "--color",
             "#123456",
             "--fps",
